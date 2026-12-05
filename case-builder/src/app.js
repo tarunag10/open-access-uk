@@ -1942,6 +1942,32 @@ initTheme('#theme-toggle');
 // ===== Housing Repairs Extension =====
 const REPAIR_DRAFT_KEY = 'open-access-uk:case-builder:repair-draft';
 
+// These match the labels on #repairCategory: 24 hours, 5 working days and 28
+// calendar days. Working days are weekdays; bank holidays are not skipped, so
+// a deadline that spans one lands slightly early rather than late.
+const REPAIR_DEADLINE_HOURS = { emergency: 24, routine: 28 * 24 };
+
+function addWeekdays(startDate, workingDays) {
+  const date = new Date(startDate.getTime());
+  let remaining = workingDays;
+  while (remaining > 0) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const weekday = date.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) remaining -= 1;
+  }
+  return date;
+}
+
+function repairDeadline(reportedDate, category) {
+  const start = new Date(reportedDate);
+  if (Number.isNaN(start.getTime())) return '';
+  if (category === 'urgent') {
+    return addWeekdays(start, 5).toISOString().slice(0, 10);
+  }
+  const hours = REPAIR_DEADLINE_HOURS[category] || REPAIR_DEADLINE_HOURS.routine;
+  return new Date(start.getTime() + hours * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function loadRepairDraft() {
   try {
     const raw = localStorage.getItem(REPAIR_DRAFT_KEY);
@@ -1999,18 +2025,15 @@ function handleAddRepairCase(event) {
   const now = new Date().toISOString();
   const repairRecord = (() => {
     const ref = `RPR-${Date.now().toString(36).toUpperCase()}`;
-    const cat = { emergency: 24, urgent: 5 * 8, routine: 28 * 24 };
-    const deadlineDate = new Date(data.reportedDate);
-    deadlineDate.setTime(
-      deadlineDate.getTime() + (cat[data.repairCategory] || cat.routine) * 60 * 60 * 1000
-    );
+    const category = data.repairCategory || 'routine';
     return {
       referenceNumber: ref,
       propertyAddress: data.propertyAddress,
       landlordName: data.landlordName,
-      category: data.repairCategory || 'routine',
+      category,
       description: data.description || '',
       reportedDate: data.reportedDate,
+      deadline: repairDeadline(data.reportedDate, category),
       status: 'reported',
       createdAt: now
     };
@@ -2029,12 +2052,7 @@ function handleAddRepairCase(event) {
     contactName: data.contactName || '',
     contactDetails: data.contactDetails || '',
     sentDate: data.reportedDate,
-    deadline: (() => {
-      const d = new Date(data.reportedDate);
-      const hours = { emergency: 24, urgent: 40, routine: 672 };
-      d.setTime(d.getTime() + (hours[repairRecord.category] || hours.routine) * 60 * 60 * 1000);
-      return d.toISOString().slice(0, 10);
-    })(),
+    deadline: repairRecord.deadline,
     notes: `Repair ref: ${repairRecord.referenceNumber}\nProperty: ${data.propertyAddress}\nLandlord: ${data.landlordName}\nCategory: ${repairRecord.category}`,
     evidence: [],
     letters: [],
@@ -2051,6 +2069,9 @@ function handleAddRepairCase(event) {
     (c) => c.label
   );
   populateSelect(document.querySelector('#status'), Object.entries(CASE_STATUS), (s) => s.label);
+  // reset() puts #caseType back on "general" without firing change, so the
+  // repair block has to be closed explicitly.
+  repairFields.hidden = true;
   clearRepairDraft();
   setActive(c.id);
   setStatus(`Repair case created: ${c.title}`);
