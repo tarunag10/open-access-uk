@@ -1,22 +1,28 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-GB">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Case Builder</title>
+    <title>Case Builder — keep one case file for a public-service problem</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <a class="skip-link" href="#tool">Skip to content</a>
+    <a class="skip-link" href="#tool">Skip to the case form</a>
+    <noscript>
+      <p class="noscript-note">
+        This tool needs JavaScript. It runs entirely in your browser and never sends a case to a
+        server.
+      </p>
+    </noscript>
     <header class="site-header">
       <a class="brand" href="index.html">Open Access UK</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
         Menu
       </button>
       <nav id="primary-nav" aria-label="Primary">
-        <a href="#tool">Tool</a>
+        <a href="#tool">Create a case</a>
         <a href="#cases">Cases</a>
-        <a href="#guidance">Guidance</a>
+        <a href="#guidance">What this does</a>
         <a href="#contribute">Contribute</a>
       </nav>
       <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
@@ -24,55 +30,78 @@
       </button>
     </header>
     <main>
-      <section class="hero">
-        <div>
-          <h1>Case Builder</h1>
-          <p>
-            Combine letters, evidence, deadlines, and journeys into one portable case file. Import
-            from other tools, export to share with an adviser. Everything runs in your browser.
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow">Case file builder</p>
+          <h1 id="hero-title">Keep one case file for a public-service problem</h1>
+          <p class="hero-lede">
+            Combine the letters you sent, the evidence you hold and the deadlines that apply into a
+            portable file you can hand to an adviser. Everything stays in this browser.
           </p>
           <div class="hero-actions">
             <a class="button" href="#tool">Create a case</a>
-            <a class="button secondary" href="https://github.com/tarunag10/case-builder"
-              >View GitHub</a
-            >
+            <a class="button secondary" href="#cases">View saved cases</a>
           </div>
         </div>
-        <div class="product-panel" aria-label="Case builder product preview">
-          <div class="mini-window">
-            <span>Letters · evidence · journey</span>
-            <strong>Portable case file</strong>
-            <i></i><i></i><i></i>
-            <b>Export to Markdown or JSON</b>
-          </div>
-        </div>
+        <section class="demo" id="demo" aria-labelledby="demo-title">
+          <h2 class="eyebrow" id="demo-title">Live preview</h2>
+          <label for="demo-title-input">Case title</label>
+          <input
+            id="demo-title-input"
+            name="title"
+            maxlength="120"
+            autocomplete="off"
+            placeholder="e.g. SEND tribunal waiting times"
+          />
+          <label for="demo-status">Status</label>
+          <select id="demo-status" name="status"></select>
+          <div class="demo-output" id="demo-output" aria-live="polite" aria-atomic="true"></div>
+          <button class="button secondary" type="button" id="demo-use">
+            Use this case in the form
+          </button>
+          <p class="demo-note">
+            The card above is rendered by the same code that renders a saved case. Nothing is stored
+            until you create the case.
+          </p>
+        </section>
       </section>
 
-      <section class="gtm-strip" aria-label="Case builder feature highlights">
+      <section class="capability-strip" aria-labelledby="capabilities-title">
+        <h2 id="capabilities-title" class="sr-only">What the case file holds</h2>
         <article>
-          <span>01</span>
-          <h2>One case file</h2>
+          <p class="eyebrow">One file</p>
+          <h3>Letters, evidence and dates together</h3>
           <p>
-            Bring together requests, evidence, deadlines, and next steps in a single portable case.
+            Attach a letter you drafted elsewhere, record each piece of evidence, and see the
+            timeline in order.
           </p>
         </article>
         <article>
-          <span>02</span>
-          <h2>Plan the journey</h2>
-          <p>Chain tools together with suggested steps for common issue categories.</p>
+          <p class="eyebrow">Next step</p>
+          <h3>A route, not just a record</h3>
+          <p>
+            Suggested steps for your issue category, marked pending, in progress, completed or
+            skipped.
+          </p>
         </article>
         <article>
-          <span>03</span>
-          <h2>Export anywhere</h2>
+          <p class="eyebrow">Handover</p>
+          <h3>Exports an adviser can read</h3>
           <p>
-            Download Markdown case packs, evidence manifests, timelines, or a portable JSON file.
+            Download a Markdown handoff pack, an evidence manifest, a timeline or a portable JSON
+            case file.
           </p>
         </article>
       </section>
 
-      <section id="tool" class="grid" aria-label="Case form">
-        <form id="case-form" class="panel" aria-describedby="status-msg">
-          <h2>Create a case</h2>
+      <section id="tool" class="grid" aria-labelledby="form-title" tabindex="-1">
+        <form id="case-form" class="panel" novalidate>
+          <h2 id="form-title">Create a case</h2>
+          <p class="field-hint" id="form-intro">
+            Start with a title. You can add evidence, letters and journey steps once the case
+            exists.
+          </p>
+
           <label for="caseType">Case type</label>
           <select id="caseType" name="caseType">
             <option value="general">General case</option>
@@ -84,13 +113,20 @@
             <input
               id="propertyAddress"
               name="propertyAddress"
+              autocomplete="street-address"
+              maxlength="200"
               placeholder="e.g. 123 High Street, London, SW1A 1AA"
             />
             <label for="landlordName">Landlord or housing association</label>
-            <input id="landlordName" name="landlordName" placeholder="e.g. City Council Housing" />
+            <input
+              id="landlordName"
+              name="landlordName"
+              maxlength="120"
+              placeholder="e.g. City Council Housing"
+            />
             <label for="repairCategory">Repair category</label>
             <select id="repairCategory" name="repairCategory">
-              <option value="emergency">Emergency (24h)</option>
+              <option value="emergency">Emergency (24 hours)</option>
               <option value="urgent">Urgent (5 working days)</option>
               <option value="routine">Routine (28 calendar days)</option>
             </select>
@@ -99,7 +135,15 @@
           </div>
 
           <label for="title">Case title</label>
-          <input id="title" name="title" placeholder="e.g. SEND tribunal waiting times" required />
+          <p class="field-hint" id="title-hint">Required. A short phrase you will recognise later.</p>
+          <input
+            id="title"
+            name="title"
+            required
+            maxlength="120"
+            aria-describedby="title-hint"
+            placeholder="e.g. SEND tribunal waiting times"
+          />
 
           <label for="issueCategory">Issue category</label>
           <select id="issueCategory" name="issueCategory"></select>
@@ -111,16 +155,19 @@
           <input
             id="organisation"
             name="organisation"
+            maxlength="120"
             placeholder="e.g. Department for Education"
           />
 
           <label for="contactName">Your name</label>
-          <input id="contactName" name="contactName" placeholder="A. Citizen" />
+          <input id="contactName" name="contactName" autocomplete="name" maxlength="120" />
 
           <label for="contactDetails">Your contact details</label>
           <input
             id="contactDetails"
             name="contactDetails"
+            autocomplete="email"
+            maxlength="160"
             placeholder="email at a.citizen@example.com"
           />
 
@@ -129,77 +176,93 @@
             id="description"
             name="description"
             rows="3"
+            maxlength="2000"
             placeholder="What is the issue? What outcome are you seeking?"
           ></textarea>
 
-          <label for="sentDate">Initial request sent date</label>
+          <label for="sentDate">Date the request was sent</label>
           <input id="sentDate" name="sentDate" type="date" />
 
-          <label for="responseDate">Response received date</label>
+          <label for="responseDate">Date the response arrived</label>
           <input id="responseDate" name="responseDate" type="date" />
 
           <label for="deadline">Deadline</label>
-          <input id="deadline" name="deadline" type="date" />
+          <p class="field-hint" id="deadline-hint">
+            Recorded as given. This tool does not calculate or verify deadlines.
+          </p>
+          <input id="deadline" name="deadline" type="date" aria-describedby="deadline-hint" />
 
           <label for="notes">Notes</label>
           <textarea
             id="notes"
             name="notes"
             rows="3"
+            maxlength="4000"
             placeholder="Anything else worth recording."
           ></textarea>
 
-          <div class="actions" aria-label="Form actions">
+          <div class="actions" role="group" aria-label="Form actions">
             <button type="submit">Create case</button>
-            <button id="exportAllJson" type="button" class="secondary">Export all (JSON)</button>
+            <button id="importTrigger" type="button" class="secondary">Import case file</button>
+            <input
+              id="importJson"
+              type="file"
+              accept="application/json,.json"
+              class="sr-only"
+              tabindex="-1"
+              aria-hidden="true"
+            />
+            <button id="exportAllJson" type="button" class="secondary">Export all cases (JSON)</button>
             <button id="exportAllMarkdown" type="button" class="secondary">
-              Export all (Markdown)
+              Export all cases (Markdown)
             </button>
-            <label class="button secondary" for="importJson">Import</label>
-            <input id="importJson" type="file" accept="application/json" hidden />
-            <button id="clearAll" type="button" class="secondary">Clear all</button>
+            <button id="clearAll" type="button" class="danger">Delete all cases</button>
           </div>
-          <p id="status-msg" role="status" aria-live="polite"></p>
+          <p id="status-msg" class="form-status" role="status" aria-live="polite"></p>
         </form>
 
-        <div>
-          <section id="summary" class="summary-grid" aria-label="Case summary"></section>
-          <section class="panel" aria-label="Status breakdown">
-            <h3>Status breakdown</h3>
+        <div class="overview">
+          <h2 id="summary-heading" class="section-heading">Case overview</h2>
+          <section id="summary" class="summary-grid" aria-labelledby="summary-heading"></section>
+          <section class="panel" aria-labelledby="breakdown-heading">
+            <h3 id="breakdown-heading">Status breakdown</h3>
             <div id="status-breakdown" class="breakdown"></div>
           </section>
         </div>
       </section>
 
-      <section id="email-import" class="grid" aria-label="Import from email">
-        <form id="email-import-form" class="panel" aria-describedby="email-status-msg">
-          <h2>Import from Email</h2>
-          <p class="meta">
-            Paste an email to automatically extract references, deadlines, authority, and next steps
-            into a new case.
+      <section id="email-import" class="grid" aria-labelledby="email-import-title">
+        <form id="email-import-form" class="panel">
+          <h2 id="email-import-title">Import from an email</h2>
+          <p class="field-hint">
+            Paste an email to extract references, deadlines, an authority name and next steps into a
+            new case. Extraction is pattern matching: check every match before you rely on it.
           </p>
           <label for="emailText">Email content</label>
           <textarea
             id="emailText"
             name="emailText"
             rows="8"
-            placeholder="Paste the full email text here (headers, body, signature)..."
+            maxlength="50000"
+            placeholder="Paste the full email text here, including the signature."
           ></textarea>
-          <div class="actions" aria-label="Email import actions">
-            <button type="submit">Import as case</button>
+          <div class="actions" role="group" aria-label="Email import actions">
+            <button type="submit">Create case from email</button>
           </div>
-          <p id="email-status-msg" role="status" aria-live="polite"></p>
+          <p id="email-status-msg" class="form-status" role="status" aria-live="polite"></p>
         </form>
         <div class="panel">
-          <h3>Extracted Information</h3>
+          <h3>Extracted information</h3>
+          <p id="email-extract-summary" class="meta" role="status" aria-live="polite"></p>
           <div id="email-preview">
-            <p class="empty-state">Paste an email above to see extracted information.</p>
+            <p class="empty-state">Paste an email to see what the pattern matcher finds.</p>
           </div>
         </div>
       </section>
 
-      <section id="cases" class="list-section" aria-label="Cases">
-        <h2>Cases</h2>
+      <section id="cases" class="list-section" aria-labelledby="cases-heading">
+        <h2 id="cases-heading" tabindex="-1">Cases</h2>
+        <p id="list-status" class="meta" role="status" aria-live="polite"></p>
         <div id="case-list" class="case-list"></div>
       </section>
 
@@ -207,61 +270,67 @@
         id="detail-panel"
         class="panel detail-panel"
         hidden
-        aria-label="Selected case detail"
+        aria-labelledby="detail-title"
       >
         <div id="detail-content"></div>
       </section>
 
-      <section id="guidance" class="footer-band">
-        <h2>How a case file helps</h2>
+      <section id="guidance" class="footer-band" aria-labelledby="guidance-title">
+        <h2 id="guidance-title">What a case file can and cannot do</h2>
         <div class="cards">
           <article class="card">
-            <h3>Portable</h3>
+            <h3>Portable by design</h3>
             <p>
-              Export your case as a JSON file. Import it back later, or share it with an adviser for
-              handoff.
+              Export the case as JSON or Markdown, then import it back later or pass it to an
+              adviser. The export is the only copy that leaves this browser.
             </p>
           </article>
           <article class="card">
-            <h3>Connected</h3>
+            <h3>One place for the paperwork</h3>
             <p>
-              Bring together letters, evidence, deadlines, and journey steps in one place, even if
-              they came from different tools.
+              Letters, evidence and journey steps stay attached to the same case, even when they
+              came from different tools.
             </p>
           </article>
           <article class="card">
-            <h3>Private</h3>
+            <h3>Local storage, not an account</h3>
             <p>
-              Your case data stays in your browser unless you choose to export it. Nothing is sent
-              to a server.
+              Saved cases live in this browser's local storage. Clearing site data deletes them, so
+              export anything you need to keep.
             </p>
           </article>
           <article class="card warning">
-            <h3>Plain-English safety note</h3>
+            <h3>Not legal advice, and not a verifier</h3>
             <p>
-              This is a case management aid, not legal advice. Verify deadlines, routes, and
-              exemptions against current GOV.UK and specialist guidance.
+              This tool records what you enter. It does not calculate deadlines, decide rights or
+              check whether a route applies. Verify deadlines, routes and exemptions against
+              current GOV.UK and specialist guidance.
             </p>
           </article>
         </div>
       </section>
 
-      <section id="contribute" class="footer-band">
-        <h2>Contribute</h2>
+      <section id="contribute" class="footer-band" aria-labelledby="contribute-title">
+        <h2 id="contribute-title">Contribute</h2>
         <p>
-          Useful improvements include more issue-category templates, more export formats, and
-          accessibility fixes. Keep the project static and avoid collecting personal data.
+          Useful improvements include more issue-category journeys, more export formats and
+          accessibility fixes. Keep the project static and do not add data collection.
         </p>
       </section>
     </main>
     <footer class="site-footer">
       <nav aria-label="Footer">
         <a href="index.html">Open Access UK</a>
-        <a href="#tool">Tool</a>
-        <a href="LICENSE">MIT License</a>
+        <a href="#tool">Create a case</a>
+        <a href="LICENSE">MIT licence</a>
       </nav>
-      <p>Open-source, privacy-first, and local to your browser.</p>
+      <p>Open source, browser-only, and local to your device.</p>
     </footer>
+    <div class="action-bar" id="action-bar" hidden>
+      <p class="action-bar-label" id="action-bar-label">Case draft</p>
+      <button type="submit" form="case-form">Create case</button>
+    </div>
+    <div id="toast" class="toast-region" aria-hidden="true"></div>
     <script type="module" src="src/app.js"></script>
   </body>
 </html>

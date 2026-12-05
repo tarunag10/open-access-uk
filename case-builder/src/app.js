@@ -1,22 +1,3 @@
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
-// ===== src/app.js =====
 // ===== src/theme.js =====
 const __m1_src_theme_js =
   (() => {
@@ -242,9 +223,9 @@ const __m3_src_builder_js =
         responseDate: data.responseDate || '',
         deadline: data.deadline || '',
         notes: String(data.notes || '').trim(),
-        evidence: Array.isArray(data.evidence) ? data.evidence.map(normaliseEvidence) : [],
-        letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter) : [],
-        journey: Array.isArray(data.journey) ? data.journey.map(normaliseJourneyStep) : [],
+        evidence: Array.isArray(data.evidence) ? data.evidence.map(normaliseEvidence).filter(Boolean) : [],
+        letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter).filter(Boolean) : [],
+        journey: Array.isArray(data.journey) ? data.journey.map(normaliseJourneyStep).filter(Boolean) : [],
         createdAt: data.createdAt || new Date().toISOString(),
         updatedAt: data.updatedAt || new Date().toISOString()
       };
@@ -817,25 +798,110 @@ const {
   buildCombinedMarkdown: buildCombinedMarkdown
 } = __m4_src_export_hub_js;
 
-// ===== src/app.js =====
-// ===== src/app.js =====
-
-// ===== src/app.js =====
-
-// ===== src/app.js =====
-
 const STORAGE_KEY = 'open-access-uk:case-builder:cases';
 const FORM_KEY = 'open-access-uk:case-builder:form-draft';
 const ACTIVE_KEY = 'open-access-uk:case-builder:active';
 
 let activeId = null;
+let listFilter = null;
+let invalidField = null;
+let toastTimer = null;
+
+const SUMMARY_FILTERS = {
+  active: (c) => !['resolved', 'closed'].includes(c.status),
+  overdue: (c) => c.status === 'overdue',
+  escalated: (c) => c.status === 'escalated',
+  resolved: (c) => ['resolved', 'closed'].includes(c.status)
+};
+
+function prefersReducedMotion() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
+
+function showToast(message) {
+  const toast = document.querySelector('#toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('is-visible');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove('is-visible'), 4200);
+}
+
+function setStatus(message, { error = false } = {}) {
+  const status = document.querySelector('#status-msg');
+  if (!status) return;
+  status.classList.toggle('is-error', error);
+  status.textContent = message;
+}
+
+function clearInvalidField() {
+  if (!invalidField) return;
+  invalidField.removeAttribute('aria-invalid');
+  invalidField.removeAttribute('aria-errormessage');
+  invalidField = null;
+}
+
+function markInvalid(field, message) {
+  if (field && field !== invalidField) clearInvalidField();
+  if (field) {
+    invalidField = field;
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-errormessage', 'status-msg');
+    field.focus();
+  }
+  setStatus(message, { error: true });
+}
+
+function focusDetail(options = {}) {
+  const panel = document.querySelector('#detail-panel');
+  const heading = document.querySelector('#detail-title');
+  if (!panel || panel.hidden || !heading) return;
+  if (options.scroll !== false) {
+    panel.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start'
+    });
+  }
+  heading.focus({ preventScroll: true });
+}
+
+function applyFilter(key, label) {
+  listFilter = key
+    ? {
+        key,
+        label,
+        match: (c) =>
+          key.startsWith('status:') ? c.status === key.slice('status:'.length) : SUMMARY_FILTERS[key](c)
+      }
+    : null;
+  renderAll();
+  const heading = document.querySelector('#cases-heading');
+  heading?.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'start'
+  });
+  heading?.focus({ preventScroll: true });
+}
 
 function loadAll() {
-  return parseCaseList(localStorage.getItem(STORAGE_KEY));
+  try {
+    return parseCaseList(window.localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return [];
+  }
 }
 
 function saveAll(cases) {
-  localStorage.setItem(STORAGE_KEY, serializeCaseList(cases));
+  try {
+    window.localStorage.setItem(STORAGE_KEY, serializeCaseList(cases));
+    return true;
+  } catch {
+    setStatus(
+      'This browser blocked local storage, so the change was not saved. Export anything you need before closing the tab.',
+      { error: true }
+    );
+    return false;
+  }
 }
 
 function setActive(id) {
@@ -858,10 +924,10 @@ function getActive() {
 
 function populateSelect(select, entries, labelFor) {
   select.replaceChildren(
-    ...entries.map(([value, data]) => {
+    ...entries.map(([, data]) => {
       const option = document.createElement('option');
-      option.value = value;
-      option.textContent = labelFor(data, value);
+      option.value = String(data.value ?? data.id ?? '');
+      option.textContent = labelFor(data);
       return option;
     })
   );
@@ -871,25 +937,61 @@ function renderSummary(cases) {
   const stats = buildSummary(cases);
   const summary = document.querySelector('#summary');
   if (!summary) return;
+  const of = (n) =>
+    stats.total === 0 ? 'No cases saved' : `${n} of ${stats.total} case${stats.total === 1 ? '' : 's'}`;
   const cards = [
-    { label: 'Total cases', value: stats.total },
-    { label: 'Active', value: stats.active },
-    { label: 'Overdue', value: stats.overdue, tone: stats.overdue > 0 ? 'warning' : 'default' },
-    { label: 'Escalated', value: stats.escalated },
-    { label: 'Resolved or closed', value: stats.resolved }
+    {
+      key: 'all',
+      label: 'Total cases',
+      value: stats.total,
+      evidence: stats.total === 1 ? '1 case saved' : `${stats.total} cases saved`
+    },
+    { key: 'active', label: 'Active', value: stats.active, evidence: `${of(stats.active)} not resolved` },
+    {
+      key: 'overdue',
+      label: 'Overdue',
+      value: stats.overdue,
+      evidence: stats.overdue ? 'Status set to overdue' : 'None marked overdue',
+      tone: stats.overdue > 0 ? 'warning' : ''
+    },
+    {
+      key: 'escalated',
+      label: 'Escalated',
+      value: stats.escalated,
+      evidence: stats.escalated ? 'Status set to escalated' : 'None escalated'
+    },
+    {
+      key: 'resolved',
+      label: 'Resolved or closed',
+      value: stats.resolved,
+      evidence: `${of(stats.resolved)} finished`
+    }
   ];
   summary.replaceChildren(
-    ...cards.map((c) => {
-      const card = document.createElement('article');
-      card.className = `summary-card ${c.tone === 'warning' ? 'warning' : ''}`;
+    ...cards.map((card) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `summary-card ${card.tone || ''}`.trim();
+      const pressed = card.key === 'all' ? !listFilter : listFilter?.key === card.key;
+      button.setAttribute('aria-pressed', String(pressed));
+      button.setAttribute(
+        'aria-label',
+        `${card.label}: ${card.value}. ${card.evidence}. ${card.key === 'all' ? 'Show every case' : 'Show these cases'}`
+      );
       const label = document.createElement('p');
       label.className = 'summary-label';
-      label.textContent = c.label;
+      label.textContent = card.label;
       const value = document.createElement('p');
       value.className = 'summary-value';
-      value.textContent = String(c.value);
-      card.append(label, value);
-      return card;
+      value.textContent = String(card.value);
+      const evidence = document.createElement('span');
+      evidence.className = 'summary-evidence';
+      evidence.textContent = card.evidence;
+      button.append(label, value, evidence);
+      button.addEventListener('click', () =>
+        applyFilter(card.key === 'all' ? null : card.key, card.label)
+      );
+      return button;
     })
   );
   const breakdown = document.querySelector('#status-breakdown');
@@ -897,13 +999,22 @@ function renderSummary(cases) {
     const breakdownStats = buildStatusBreakdown(cases);
     breakdown.replaceChildren(
       ...CASE_STATUS.map((s) => {
-        const row = document.createElement('div');
+        const count = breakdownStats[s.value] || 0;
+        const row = document.createElement('button');
+        row.type = 'button';
         row.className = 'breakdown-row';
+        row.disabled = count === 0;
+        row.setAttribute(
+          'aria-label',
+          `${s.label}: ${count} case${count === 1 ? '' : 's'}${count ? '. Show these cases' : '. No cases in this status'}`
+        );
         const label = document.createElement('span');
         label.textContent = s.label;
         const value = document.createElement('span');
-        value.textContent = breakdownStats[s.value] || 0;
+        value.className = 'meta';
+        value.textContent = String(count);
         row.append(label, value);
+        if (count) row.addEventListener('click', () => applyFilter(`status:${s.value}`, s.label));
         return row;
       })
     );
@@ -913,16 +1024,58 @@ function renderSummary(cases) {
 function renderCaseList(cases) {
   const list = document.querySelector('#case-list');
   if (!list) return;
+  const filtered = listFilter ? cases.filter(listFilter.match) : cases;
+  const listStatus = document.querySelector('#list-status');
+  if (listStatus) {
+    listStatus.replaceChildren();
+    if (listFilter) {
+      listStatus.append(
+        `${filtered.length} of ${cases.length} case${cases.length === 1 ? '' : 's'} shown: ${listFilter.label}. `
+      );
+      const clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'secondary small';
+      clear.textContent = 'Show all cases';
+      clear.addEventListener('click', () => {
+        listFilter = null;
+        renderAll();
+        document.querySelector('#cases-heading')?.focus();
+      });
+      listStatus.append(clear);
+    } else {
+      listStatus.textContent = cases.length
+        ? `${cases.length} case${cases.length === 1 ? '' : 's'} saved in this browser, most recently updated first.`
+        : 'No cases saved yet.';
+    }
+  }
   list.replaceChildren();
-  if (cases.length === 0) {
-    const empty = document.createElement('p');
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent =
-      'No cases yet. Create one to start combining letters, evidence, and deadlines.';
+    const message = document.createElement('p');
+    message.textContent = listFilter
+      ? 'No saved case matches this filter.'
+      : 'No cases yet. Create one to start combining letters, evidence and deadlines.';
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'secondary';
+    action.textContent = listFilter ? 'Show all cases' : 'Create a case';
+    action.addEventListener('click', () => {
+      if (listFilter) {
+        listFilter = null;
+        renderAll();
+        document.querySelector('#cases-heading')?.focus();
+      } else {
+        document.querySelector('#title')?.focus();
+      }
+    });
+    empty.append(message, action);
     list.append(empty);
     return;
   }
-  const sorted = [...cases].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+  const sorted = [...filtered].sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
   for (const c of sorted) {
     const item = document.createElement('article');
     item.className = 'case-item';
@@ -971,6 +1124,7 @@ function selectCase(id) {
   document.querySelector('#detail-panel').hidden = false;
   renderDetail(c);
   renderCaseList(cases);
+  focusDetail();
 }
 
 function renderDetail(c) {
@@ -980,12 +1134,35 @@ function renderDetail(c) {
   const issueMeta = getIssueMeta(c.issueCategory);
 
   const header = document.createElement('div');
+  header.className = 'detail-header';
+  const headingGroup = document.createElement('div');
   const title = document.createElement('h2');
+  title.id = 'detail-title';
+  title.tabIndex = -1;
   title.textContent = c.title || 'Untitled case';
+  const headingMeta = document.createElement('p');
+  headingMeta.className = 'meta';
+  headingMeta.textContent = `${issueMeta.label} · Updated ${new Date(c.updatedAt).toLocaleDateString('en-GB')}`;
+  headingGroup.append(title, headingMeta);
   const status = document.createElement('span');
   status.className = 'status-pill';
   status.textContent = statusMeta.label;
-  header.append(title, status);
+  const headerActions = document.createElement('div');
+  headerActions.className = 'detail-actions';
+  const handoffBtn = document.createElement('button');
+  handoffBtn.type = 'button';
+  handoffBtn.textContent = 'Download handoff pack';
+  handoffBtn.addEventListener('click', () => {
+    const entry = buildExportList(c).find((item) => item.id === 'handoff-pack');
+    if (entry) downloadText(entry.content, entry.filename, entry.mimeType);
+  });
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'secondary';
+  copyBtn.textContent = 'Copy case summary';
+  copyBtn.addEventListener('click', () => copyText(buildCaseMarkdown(c), 'Case summary copied.'));
+  headerActions.append(handoffBtn, copyBtn);
+  header.append(headingGroup, status, headerActions);
 
   const grid = document.createElement('dl');
   grid.className = 'detail-grid';
@@ -1082,7 +1259,8 @@ function renderEvidenceSection(c) {
         cases[idx] = removeEvidence(cases[idx], e.id);
         saveAll(cases);
         renderAll();
-        document.querySelector('#status-msg').textContent = 'Evidence removed.';
+        focusDetail({ scroll: false });
+        setStatus('Evidence removed.');
       });
       item.append(removeBtn);
       list.append(item);
@@ -1131,7 +1309,7 @@ function renderEvidenceSection(c) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     if (!data.title?.trim()) {
-      document.querySelector('#status-msg').textContent = 'Add a title for the evidence item.';
+      markInvalid(titleInput, 'Add a title for the evidence item.');
       return;
     }
     const cases = loadAll();
@@ -1142,7 +1320,8 @@ function renderEvidenceSection(c) {
     form.reset();
     populateSelect(typeSelect, Object.entries(EVIDENCE_TYPES), (t) => t.label);
     renderAll();
-    document.querySelector('#status-msg').textContent = `Added evidence: ${data.title}`;
+    focusDetail({ scroll: false });
+    setStatus(`Added evidence: ${data.title}`);
   });
   section.append(form);
   return section;
@@ -1188,7 +1367,8 @@ function renderLettersSection(c) {
         cases[idx] = removeLetter(cases[idx], l.id);
         saveAll(cases);
         renderAll();
-        document.querySelector('#status-msg').textContent = 'Letter removed.';
+        focusDetail({ scroll: false });
+        setStatus('Letter removed.');
       });
       item.append(removeBtn);
       list.append(item);
@@ -1243,7 +1423,7 @@ function renderLettersSection(c) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(form).entries());
     if (!data.subject?.trim() && !data.body?.trim()) {
-      document.querySelector('#status-msg').textContent = 'Add a subject or body for the letter.';
+      markInvalid(subjectInput, 'Add a subject or body for the letter.');
       return;
     }
     const cases = loadAll();
@@ -1253,8 +1433,8 @@ function renderLettersSection(c) {
     saveAll(cases);
     form.reset();
     renderAll();
-    document.querySelector('#status-msg').textContent =
-      `Added letter: ${data.subject || data.type}`;
+    focusDetail({ scroll: false });
+    setStatus(`Added letter: ${data.subject || data.type}`);
   });
   section.append(form);
   return section;
@@ -1336,7 +1516,8 @@ function renderJourneySection(c) {
         cases[idx] = removeJourneyStep(cases[idx], s.id);
         saveAll(cases);
         renderAll();
-        document.querySelector('#status-msg').textContent = 'Journey step removed.';
+        focusDetail({ scroll: false });
+        setStatus('Journey step removed.');
       });
       actions.append(statusSelect, removeBtn);
       item.append(actions);
@@ -1374,7 +1555,8 @@ function renderJourneySection(c) {
     form.reset();
     populateSelect(toolSelect, Object.entries(JOURNEY_TOOLS), (t) => t.label);
     renderAll();
-    document.querySelector('#status-msg').textContent = 'Journey step added.';
+    focusDetail({ scroll: false });
+    setStatus('Journey step added.');
   });
   section.append(form);
 
@@ -1386,12 +1568,24 @@ function renderJourneySection(c) {
     const cases = loadAll();
     const idx = cases.findIndex((item) => item.id === c.id);
     if (idx === -1) return;
-    const suggested = suggestJourney(c.issueCategory);
-    cases[idx] = { ...cases[idx], journey: suggested, updatedAt: new Date().toISOString() };
+    const current = Array.isArray(cases[idx].journey) ? cases[idx].journey : [];
+    const alreadyIncluded = new Set(current.map((step) => step.tool));
+    const additions = suggestJourney(c.issueCategory).filter(
+      (step) => !alreadyIncluded.has(step.tool)
+    );
+    cases[idx] = {
+      ...cases[idx],
+      journey: [...current, ...additions],
+      updatedAt: new Date().toISOString()
+    };
     saveAll(cases);
     renderAll();
-    document.querySelector('#status-msg').textContent =
-      `Added ${suggested.length} suggested steps.`;
+    focusDetail({ scroll: false });
+    setStatus(
+      additions.length
+        ? `Added ${additions.length} suggested step${additions.length === 1 ? '' : 's'}. ${current.length} existing step${current.length === 1 ? '' : 's'} kept.`
+        : 'Every suggested tool is already in this journey. No steps were changed.'
+    );
   });
   section.append(suggestBtn);
 
@@ -1418,8 +1612,8 @@ function renderActionsSection(c) {
     cases[idx] = { ...cases[idx], status: statusSelect.value, updatedAt: new Date().toISOString() };
     saveAll(cases);
     renderAll();
-    document.querySelector('#status-msg').textContent =
-      `Status updated to ${getStatusMeta(statusSelect.value).label}.`;
+    setStatus(`Status updated to ${getStatusMeta(statusSelect.value).label}.`);
+    focusDetail({ scroll: false });
   });
   statusForm.append(statusLabel, statusSelect);
 
@@ -1486,14 +1680,23 @@ function renderActionsSection(c) {
 
 function deleteCase(id) {
   const cases = loadAll();
+  const target = cases.find((c) => c.id === id);
+  if (
+    !window.confirm(
+      `Delete "${target?.title || 'this case'}"? It will be removed from this browser. Export it first if you need to keep it.`
+    )
+  ) {
+    return;
+  }
   const remaining = cases.filter((c) => c.id !== id);
   saveAll(remaining);
   if (activeId === id) {
     setActive(null);
     document.querySelector('#detail-panel').hidden = true;
   }
-  document.querySelector('#status-msg').textContent = 'Case deleted.';
+  setStatus(`Case deleted: ${target?.title || 'untitled case'}.`);
   renderAll();
+  document.querySelector('#cases-heading')?.focus();
 }
 
 function renderAll() {
@@ -1524,18 +1727,23 @@ function saveFormDraft() {
   }
 }
 
+function restoreFieldValues(form, data) {
+  if (!form || !data || typeof data !== 'object' || Array.isArray(data)) return;
+  for (const [name, value] of Object.entries(data)) {
+    if (typeof value !== 'string' || value.length > 4000) continue;
+    const field = form.elements.namedItem(name);
+    if (!field || typeof field.value !== 'string') continue;
+    field.value = value;
+  }
+}
+
 function restoreFormDraft() {
   try {
     const raw = localStorage.getItem(FORM_KEY);
     if (!raw) return;
-    const data = JSON.parse(raw);
-    const form = document.querySelector('#case-form');
-    for (const [name, value] of Object.entries(data)) {
-      const field = form.elements.namedItem(name);
-      if (field && value) field.value = value;
-    }
+    restoreFieldValues(document.querySelector('#case-form'), JSON.parse(raw));
   } catch {
-    /* ignore */
+    /* ignore a draft that no longer parses */
   }
 }
 
@@ -1547,7 +1755,7 @@ function handleAddCase(event) {
   event.preventDefault();
   const data = values();
   if (!data.title?.trim()) {
-    document.querySelector('#status-msg').textContent = 'Add a title for the case.';
+    markInvalid(document.querySelector('#title'), 'Add a title for the case.');
     return;
   }
   const cases = loadAll();
@@ -1564,17 +1772,18 @@ function handleAddCase(event) {
   populateSelect(document.querySelector('#status'), Object.entries(CASE_STATUS), (s) => s.label);
   clearFormDraft();
   setActive(c.id);
-  document.querySelector('#status-msg').textContent = `Case created: ${c.title}`;
+  setStatus(`Case created: ${c.title}`);
   renderAll();
+  focusDetail();
 }
 
 async function copyText(text, message) {
   try {
-    await navigator.clipboard?.writeText(text);
-    document.querySelector('#status-msg').textContent = message;
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    setStatus(message);
   } catch {
-    document.querySelector('#status-msg').textContent =
-      'Copy failed. You can still select and copy the text manually.';
+    setStatus('Copy failed. Open the export and copy the text manually instead.', { error: true });
   }
 }
 
@@ -1584,27 +1793,22 @@ function downloadText(text, filename, mimeType) {
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
+  link.hidden = true;
+  document.body.append(link);
   link.click();
-  URL.revokeObjectURL(url);
-  document.querySelector('#status-msg').textContent =
-    `Downloaded ${filename}. Nothing was sent to a server.`;
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus(`Downloaded ${filename}. Nothing was sent to a server.`);
 }
 
 function handleExportAll(format) {
   const cases = loadAll();
   if (cases.length === 0) {
-    document.querySelector('#status-msg').textContent = 'No cases to export.';
+    setStatus('No cases to export yet.', { error: true });
     return;
   }
   if (format === 'json') {
-    const blob = new Blob([JSON.stringify(cases, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'cases-export.json';
-    link.click();
-    URL.revokeObjectURL(url);
-    document.querySelector('#status-msg').textContent = 'Downloaded cases-export.json.';
+    downloadText(JSON.stringify(cases, null, 2), 'cases-export.json', 'application/json');
   } else {
     const md = cases.map((c) => buildCaseMarkdown(c)).join('\n\n---\n\n');
     downloadText(md, 'cases-export.md', 'text/markdown');
@@ -1614,36 +1818,63 @@ function handleExportAll(format) {
 function handleImport(event) {
   const file = event.target.files?.[0];
   if (!file) return;
+  const trigger = document.querySelector('#importTrigger');
+  if (trigger) {
+    trigger.disabled = true;
+    trigger.textContent = 'Reading file…';
+  }
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const parsed = JSON.parse(reader.result);
+      const parsed = JSON.parse(String(reader.result));
       let casesToImport = [];
       if (Array.isArray(parsed)) {
         casesToImport = parsed;
-      } else if (parsed && parsed.case) {
-        const c = parseCaseFile(reader.result);
-        if (c) casesToImport = [c];
       } else {
-        throw new Error('unknown format');
+        const single = parseCaseFile(reader.result);
+        if (!single) throw new Error('unknown format');
+        casesToImport = [single];
       }
       const existing = loadAll();
       const merged = [...existing];
       let added = 0;
+      let skipped = 0;
       for (const item of casesToImport) {
         const c = createCase(item);
-        if (!merged.find((e) => e.id === c.id)) {
-          merged.push(c);
-          added += 1;
+        if (!c.title || merged.some((e) => e.id === c.id)) {
+          skipped += 1;
+          continue;
         }
+        merged.push(c);
+        added += 1;
       }
       saveAll(merged);
-      document.querySelector('#status-msg').textContent = `Imported ${added} case(s).`;
+      setStatus(
+        `Imported ${added} case${added === 1 ? '' : 's'}${skipped ? ` and skipped ${skipped} duplicate or untitled item${skipped === 1 ? '' : 's'}` : ''}.`
+      );
       renderAll();
+      document.querySelector('#cases-heading')?.focus();
     } catch {
-      document.querySelector('#status-msg').textContent =
-        'Could not import file. Expected a JSON case file or list.';
+      setStatus('Could not import that file. Expected a JSON case file exported from this tool.', {
+        error: true
+      });
+    } finally {
+      if (trigger) {
+        trigger.disabled = false;
+        trigger.textContent = 'Import case file';
+      }
+      event.target.value = '';
     }
+  };
+  reader.onerror = () => {
+    setStatus('Could not read that file. Try exporting again and importing the new copy.', {
+      error: true
+    });
+    if (trigger) {
+      trigger.disabled = false;
+      trigger.textContent = 'Import case file';
+    }
+    event.target.value = '';
   };
   reader.readAsText(file);
 }
@@ -1651,16 +1882,20 @@ function handleImport(event) {
 function handleClearAll() {
   const cases = loadAll();
   if (cases.length === 0) {
-    document.querySelector('#status-msg').textContent = 'No cases to clear.';
+    setStatus('There are no cases to delete.', { error: true });
     return;
   }
-  if (!confirm(`Delete all ${cases.length} case(s) from this browser?`)) return;
+  if (!confirm(`Delete all ${cases.length} case(s) from this browser? Export them first if you need a copy.`)) {
+    return;
+  }
   localStorage.removeItem(STORAGE_KEY);
   localStorage.removeItem(ACTIVE_KEY);
+  listFilter = null;
   activeId = null;
   document.querySelector('#detail-panel').hidden = true;
-  document.querySelector('#status-msg').textContent = 'All cases cleared.';
+  setStatus('All saved cases deleted from this browser.');
   renderAll();
+  document.querySelector('#cases-heading')?.focus();
 }
 
 // Initialise
@@ -1710,11 +1945,7 @@ function saveRepairDraft(data) {
 function restoreRepairDraft() {
   const draft = loadRepairDraft();
   if (!draft) return;
-  const form = document.querySelector('#case-form');
-  for (const [name, value] of Object.entries(draft)) {
-    const field = form.elements.namedItem(name);
-    if (field && value) field.value = value;
-  }
+  restoreFieldValues(document.querySelector('#case-form'), draft);
 }
 
 function clearRepairDraft() {
@@ -1729,20 +1960,22 @@ function handleAddRepairCase(event) {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(document.querySelector('#case-form')).entries());
   if (!data.title?.trim()) {
-    document.querySelector('#status-msg').textContent = 'Add a title for the repair case.';
+    markInvalid(document.querySelector('#title'), 'Add a title for the repair case.');
     return;
   }
   if (!data.propertyAddress?.trim()) {
-    document.querySelector('#status-msg').textContent = 'Add the property address.';
+    markInvalid(document.querySelector('#propertyAddress'), 'Add the property address.');
     return;
   }
   if (!data.landlordName?.trim()) {
-    document.querySelector('#status-msg').textContent =
-      'Add the landlord or housing association name.';
+    markInvalid(
+      document.querySelector('#landlordName'),
+      'Add the landlord or housing association name.'
+    );
     return;
   }
   if (!data.reportedDate) {
-    document.querySelector('#status-msg').textContent = 'Add the date the repair was reported.';
+    markInvalid(document.querySelector('#reportedDate'), 'Add the date the repair was reported.');
     return;
   }
   const cases = loadAll();
@@ -1803,8 +2036,9 @@ function handleAddRepairCase(event) {
   populateSelect(document.querySelector('#status'), Object.entries(CASE_STATUS), (s) => s.label);
   clearRepairDraft();
   setActive(c.id);
-  document.querySelector('#status-msg').textContent = `Repair case created: ${c.title}`;
+  setStatus(`Repair case created: ${c.title}`);
   renderAll();
+  focusDetail();
 }
 
 const caseTypeSelect = document.querySelector('#caseType');
@@ -1860,7 +2094,17 @@ function handleEmailImport(event) {
   const form = document.querySelector('#email-import-form');
   const emailText = form.elements.namedItem('emailText')?.value?.trim();
   if (!emailText) {
-    document.querySelector('#status-msg').textContent = 'Paste email content to import.';
+    const field = form.elements.namedItem('emailText');
+    if (field) {
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-errormessage', 'email-status-msg');
+      field.focus();
+    }
+    const emailStatus = document.querySelector('#email-status-msg');
+    if (emailStatus) {
+      emailStatus.classList.add('is-error');
+      emailStatus.textContent = 'Paste an email before creating a case.';
+    }
     return;
   }
 
@@ -1912,9 +2156,10 @@ function handleEmailImport(event) {
   form.reset();
   clearEmailDraft();
   setActive(c.id);
-  document.querySelector('#status-msg').textContent = `Email imported as case: ${c.title}`;
+  setStatus(`Email imported as case: ${c.title}`);
   renderAll();
   renderEmailPreview('');
+  focusDetail();
 }
 
 // Local parsers bridging from shared email-parser
@@ -2082,67 +2327,112 @@ function formatParsedEmailLocal(keyInfo) {
   return lines.join('\n');
 }
 
+function emptyState(message) {
+  const paragraph = document.createElement('p');
+  paragraph.className = 'empty-state';
+  paragraph.textContent = message;
+  return paragraph;
+}
+
+function collectEmailMatches(keyInfo) {
+  const matches = [];
+  for (const value of keyInfo.references) {
+    matches.push({ kind: 'Reference', value, raw: value });
+  }
+  for (const deadline of keyInfo.deadlines) {
+    const value = deadline.type === 'working_days' ? `${deadline.days} working days` : deadline.date;
+    matches.push({ kind: 'Deadline', value, raw: deadline.raw || value });
+  }
+  if (keyInfo.authority) {
+    matches.push({ kind: 'Authority', value: keyInfo.authority, raw: keyInfo.authority });
+  }
+  for (const step of keyInfo.nextSteps) {
+    matches.push({ kind: 'Next step', value: step, raw: step });
+  }
+  for (const entry of keyInfo.dates) {
+    matches.push({ kind: 'Date', value: `${entry.date}: ${entry.event}`, raw: entry.date });
+  }
+  return matches;
+}
+
+function selectInEmail(raw) {
+  const field = document.querySelector('#emailText');
+  if (!field || !raw) return;
+  const index = field.value.toLowerCase().indexOf(String(raw).toLowerCase());
+  field.focus();
+  if (index >= 0) field.setSelectionRange(index, index + String(raw).length);
+  field.scrollIntoView({
+    behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    block: 'center'
+  });
+}
+
 function renderEmailPreview(emailText) {
   const preview = document.querySelector('#email-preview');
   if (!preview) return;
+  const summary = document.querySelector('#email-extract-summary');
   if (!emailText || !emailText.trim()) {
-    preview.innerHTML =
-      '<p class="empty-state">Paste an email above to see extracted information.</p>';
+    preview.replaceChildren(emptyState('Paste an email to see what the pattern matcher finds.'));
+    if (summary) summary.textContent = '';
     return;
   }
   const keyInfo = extractKeyInformationLocal(emailText);
-  const sections = [];
-  if (keyInfo.references.length > 0) {
-    sections.push(`<dt>References</dt><dd>${keyInfo.references.join(', ')}</dd>`);
+  const matches = collectEmailMatches(keyInfo);
+  if (summary) {
+    summary.textContent = matches.length
+      ? `${matches.length} match${matches.length === 1 ? '' : 'es'}: ${keyInfo.references.length} reference${keyInfo.references.length === 1 ? '' : 's'}, ${keyInfo.deadlines.length} deadline${keyInfo.deadlines.length === 1 ? '' : 's'}, ${keyInfo.nextSteps.length} next step${keyInfo.nextSteps.length === 1 ? '' : 's'}, ${keyInfo.dates.length} date${keyInfo.dates.length === 1 ? '' : 's'}.`
+      : 'No references, deadlines, next steps or dates matched.';
   }
-  if (keyInfo.deadlines.length > 0) {
-    const dl = keyInfo.deadlines
-      .map((d) => (d.type === 'working_days' ? `${d.days} working days` : d.date))
-      .join(', ');
-    sections.push(`<dt>Deadlines</dt><dd>${dl}</dd>`);
-  }
-  if (keyInfo.authority) {
-    sections.push(`<dt>Authority</dt><dd>${keyInfo.authority}</dd>`);
-  }
-  if (keyInfo.nextSteps.length > 0) {
-    const steps = keyInfo.nextSteps.map((s) => `<li>${escapeHtmlLocal(s)}</li>`).join('');
-    sections.push(`<dt>Next steps</dt><dd><ul>${steps}</ul></dd>`);
-  }
-  if (keyInfo.dates.length > 0) {
-    const dates = keyInfo.dates
-      .map(
-        (d) => `<li><strong>${escapeHtmlLocal(d.date)}</strong> — ${escapeHtmlLocal(d.event)}</li>`
-      )
-      .join('');
-    sections.push(`<dt>Timeline</dt><dd><ul>${dates}</ul></dd>`);
-  }
-  if (sections.length === 0) {
-    preview.innerHTML =
-      '<p class="empty-state">No key information extracted. Try a more detailed email.</p>';
+  if (matches.length === 0) {
+    preview.replaceChildren(
+      emptyState('No key information matched. Try pasting the full email, including headers and signature.')
+    );
     return;
   }
-  const confidence =
-    keyInfo.references.length * 30 +
-    (keyInfo.authority ? 25 : 0) +
-    keyInfo.deadlines.length * 20 +
-    keyInfo.nextSteps.length * 15 +
-    keyInfo.dates.length * 10;
-  preview.innerHTML = `<div class="email-confidence">Confidence: ${Math.min(confidence, 100)}%</div><dl>${sections.join('')}</dl>`;
-}
-
-function escapeHtmlLocal(str) {
-  return String(str || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  const counts = document.createElement('div');
+  counts.className = 'extract-counts';
+  for (const [label, count] of [
+    ['References', keyInfo.references.length],
+    ['Deadlines', keyInfo.deadlines.length],
+    ['Next steps', keyInfo.nextSteps.length],
+    ['Dates', keyInfo.dates.length]
+  ]) {
+    const chip = document.createElement('span');
+    chip.className = 'extract-count';
+    chip.textContent = `${label}: ${count}`;
+    counts.append(chip);
+  }
+  const list = document.createElement('ul');
+  list.className = 'match-list';
+  for (const match of matches) {
+    const item = document.createElement('li');
+    const kind = document.createElement('span');
+    kind.className = 'match-kind';
+    kind.textContent = match.kind;
+    const value = document.createElement('span');
+    value.className = 'match-value';
+    value.textContent = match.value;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary small';
+    button.textContent = 'Show in email';
+    button.addEventListener('click', () => selectInEmail(match.raw));
+    item.append(kind, value, button);
+    list.append(item);
+  }
+  const note = document.createElement('p');
+  note.className = 'meta';
+  note.textContent =
+    'Pattern matching only. Open each match in the email and check it before you rely on it.';
+  preview.replaceChildren(counts, list, note);
 }
 
 function restoreEmailDraft() {
   const draft = loadEmailDraft();
-  if (!draft) return;
+  if (!draft || typeof draft.emailText !== 'string') return;
   const field = document.querySelector('#email-import-form')?.elements?.namedItem('emailText');
-  if (field && draft.emailText) field.value = draft.emailText;
+  if (field) field.value = draft.emailText;
+  renderEmailPreview(draft.emailText);
 }
 
 function saveEmailDraftOnChange() {
@@ -2167,6 +2457,174 @@ navToggle?.addEventListener('click', () => {
   navToggle.setAttribute('aria-expanded', String(open));
   primaryNav?.classList.toggle('is-open', open);
 });
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (navToggle?.getAttribute('aria-expanded') !== 'true') return;
+  navToggle.setAttribute('aria-expanded', 'false');
+  primaryNav?.classList.remove('is-open');
+  navToggle.focus();
+});
+
+/* The status paragraph is the single source of confirmations. Mirror it to a
+   visible toast so an action taken at the bottom of a long case is not silent. */
+function initStatusMirror() {
+  const status = document.querySelector('#status-msg');
+  if (!status || typeof MutationObserver === 'undefined') return;
+  new MutationObserver(() => {
+    const message = status.textContent?.trim();
+    if (message) showToast(message);
+  }).observe(status, { childList: true, characterData: true, subtree: true });
+}
+
+function initImportTrigger() {
+  const trigger = document.querySelector('#importTrigger');
+  const input = document.querySelector('#importJson');
+  if (!trigger || !input) return;
+  trigger.addEventListener('click', () => input.click());
+}
+
+function clearStatusError(selector) {
+  const status = document.querySelector(selector);
+  if (!status || !status.classList.contains('is-error')) return;
+  status.classList.remove('is-error');
+  status.textContent = '';
+}
+
+function initInvalidClearing() {
+  const clear = (event, statusSelector) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || !target.hasAttribute('aria-invalid')) return;
+    target.removeAttribute('aria-invalid');
+    target.removeAttribute('aria-errormessage');
+    if (target === invalidField) invalidField = null;
+    clearStatusError(statusSelector);
+  };
+  document
+    .querySelector('#case-form')
+    ?.addEventListener('input', (event) => clear(event, '#status-msg'));
+  document
+    .querySelector('#emailText')
+    ?.addEventListener('input', (event) => clear(event, '#email-status-msg'));
+}
+
+/* The hero form is a live miniature: same createCase/getStatusMeta/buildSummary
+   code that renders a saved case, driven by real input rather than a mock-up. */
+function initHeroDemo() {
+  const demo = document.querySelector('#demo');
+  if (!demo) return;
+  const titleInput = demo.querySelector('#demo-title-input');
+  const statusSelect = demo.querySelector('#demo-status');
+  const output = demo.querySelector('#demo-output');
+  const useButton = demo.querySelector('#demo-use');
+  if (!titleInput || !statusSelect || !output || !useButton) return;
+  populateSelect(statusSelect, Object.entries(CASE_STATUS), (s) => s.label);
+
+  const render = () => {
+    const title = titleInput.value.trim();
+    output.replaceChildren();
+    if (!title) {
+      const hint = document.createElement('p');
+      hint.className = 'demo-empty';
+      hint.textContent = 'Type a title to see the case card this file will produce.';
+      output.append(hint);
+      return;
+    }
+    const previewCase = createCase({
+      title,
+      status: statusSelect.value,
+      issueCategory: 'other'
+    });
+    const stats = buildSummary([previewCase]);
+    const card = document.createElement('div');
+    card.className = 'demo-card-output';
+    const name = document.createElement('strong');
+    name.textContent = previewCase.title;
+    const row = document.createElement('div');
+    row.className = 'demo-row';
+    const pill = document.createElement('span');
+    pill.className = 'status-pill';
+    pill.textContent = getStatusMeta(previewCase.status).label;
+    const issue = document.createElement('span');
+    issue.className = 'meta';
+    issue.textContent = getIssueMeta(previewCase.issueCategory).label;
+    row.append(pill, issue);
+    const counts = document.createElement('p');
+    counts.className = 'meta';
+    counts.textContent = `${previewCase.evidence.length} evidence · ${previewCase.letters.length} letters · ${previewCase.journey.length} journey steps · ${stats.active} active`;
+    card.append(name, row, counts);
+    output.append(card);
+  };
+
+  titleInput.addEventListener('input', render);
+  statusSelect.addEventListener('change', render);
+  useButton.addEventListener('click', () => {
+    const form = document.querySelector('#case-form');
+    const titleField = form?.elements.namedItem('title');
+    if (!titleField) return;
+    if (titleField.value.trim()) {
+      setStatus(
+        'The form already has a case title. Clear it first if you want to use the preview.',
+        { error: true }
+      );
+      titleField.focus();
+      return;
+    }
+    const demoTitle = titleInput.value.trim();
+    if (!demoTitle) {
+      setStatus('Type a case title in the preview first.', { error: true });
+      titleInput.focus();
+      return;
+    }
+    titleField.value = demoTitle;
+    const statusField = form.elements.namedItem('status');
+    if (statusField) statusField.value = statusSelect.value;
+    const issueField = form.elements.namedItem('issueCategory');
+    if (issueField) issueField.value = 'other';
+    setStatus('Preview copied into the form. Add the details, then create the case.');
+    titleField.focus();
+    titleField.select?.();
+  });
+
+  render();
+}
+
+/* Sticky mobile action: only while the form is on screen and its own submit
+   button has scrolled away. The button submits the form through form="case-form". */
+function initActionBar() {
+  const bar = document.querySelector('#action-bar');
+  const form = document.querySelector('#case-form');
+  const submit = form?.querySelector('button[type="submit"]');
+  const tool = document.querySelector('#tool');
+  if (!bar || !form || !submit || !tool || !('IntersectionObserver' in window)) return;
+
+  let submitVisible = true;
+  let toolVisible = false;
+  const update = () => {
+    const show = toolVisible && !submitVisible;
+    bar.hidden = !show;
+    document.body.classList.toggle('has-action-bar', show);
+  };
+
+  new IntersectionObserver((entries) => {
+    submitVisible = entries[0]?.isIntersecting ?? true;
+    update();
+  }).observe(submit);
+
+  new IntersectionObserver(
+    (entries) => {
+      toolVisible = entries[0]?.isIntersecting ?? false;
+      update();
+    },
+    { threshold: 0.05 }
+  ).observe(tool);
+}
+
+initStatusMirror();
+initImportTrigger();
+initInvalidClearing();
+initHeroDemo();
+initActionBar();
 
 
 

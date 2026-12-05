@@ -168,6 +168,10 @@ function bundleJs(entryFile, outputFile) {
 
   const entryPath = allFiles[0];
   let body = readFileSync(entryPath, 'utf8');
+  // The bundle is written back over its own entry, so drop the section banners
+  // an earlier run left behind. Without this every build stacks another copy.
+  const entryBanner = relative(root, entryPath).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  body = body.replace(new RegExp(`^// ===== ${entryBanner} =====[ \\t]*\\n+`, 'gm'), '');
   // Older bundles encoded the machine's absolute checkout path in module
   // identifiers. Keep only the repository-relative module portion.
   body = body.replace(/(__m\d+_)[A-Za-z0-9_]*_shared_/g, '$1shared_');
@@ -207,7 +211,9 @@ function bundleCss(entryFile, outputFile) {
   function process(file) {
     if (seen.has(file)) return;
     seen.add(file);
-    const source = readFileSync(file, 'utf8');
+    const raw = readFileSync(file, 'utf8');
+    // Drop the banner a previous build wrote, then re-add exactly one below.
+    const source = raw.replace(/^[ \t]*\/\* ===== [^\n]*\.css ===== \*\/[ \t]*\n?/gm, '');
     const importRegex = /@import\s+url\(['"]?([^'")]+)['"]?\)\s*;?/g;
     let lastIndex = 0;
     let match;

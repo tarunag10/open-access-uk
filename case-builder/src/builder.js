@@ -151,9 +151,9 @@ export function createCase(data = {}) {
     responseDate: data.responseDate || '',
     deadline: data.deadline || '',
     notes: String(data.notes || '').trim(),
-    evidence: Array.isArray(data.evidence) ? data.evidence.map(normaliseEvidence) : [],
-    letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter) : [],
-    journey: Array.isArray(data.journey) ? data.journey.map(normaliseJourneyStep) : [],
+    evidence: Array.isArray(data.evidence) ? data.evidence.map(normaliseEvidence).filter(Boolean) : [],
+    letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter).filter(Boolean) : [],
+    journey: Array.isArray(data.journey) ? data.journey.map(normaliseJourneyStep).filter(Boolean) : [],
     createdAt: data.createdAt || new Date().toISOString(),
     updatedAt: data.updatedAt || new Date().toISOString()
   };

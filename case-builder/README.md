@@ -4,7 +4,7 @@ Browser-only case management tool for UK public-service cases. Combine letters, 
 
 ## Demo
 
-Open `index.html` in a browser. This repository is intentionally no-backend and keeps user data local to the browser. There is no tracking, account, API call, or form submission.
+Serve the folder over HTTP: the page loads an ES module, which browsers block from `file://`. Run `npx http-server . -p 3000` in this directory and open `http://localhost:3000`. This repository is intentionally no-backend and keeps user data local to the browser. There is no tracking, account, API call, or form submission.
 
 ## Features
 
