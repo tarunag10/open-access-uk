@@ -1766,6 +1766,10 @@ function clearFormDraft() {
 
 function handleAddCase(event) {
   event.preventDefault();
+  // Housing repairs has its own submit handler. Without this guard the plain
+  // handler creates a case first and resets the form, so the repair listener
+  // then sees caseType back at "general" and never runs.
+  if (document.querySelector('#caseType')?.value === 'repair') return;
   const data = values();
   if (!data.title?.trim()) {
     markInvalid(document.querySelector('#title'), 'Add a title for the case.');
