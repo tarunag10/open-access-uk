@@ -320,6 +320,42 @@
 
         <div>
           <section id="summary" class="summary-grid" aria-label="Checklist summary"></section>
+          <form id="prs-database-form" class="panel" aria-describedby="prs-database-help">
+            <h3>Private Rented Sector Database</h3>
+            <p id="prs-database-help">
+              Check the registration timetable for an existing private residential letting in
+              England. Some tenancies are outside the database scheme. The answers stay in this
+              browser and are not saved with your notice check.
+            </p>
+            <label for="prs-region">Region where the property is located</label>
+            <select id="prs-region" name="region" required>
+              <option value="">Select a region</option>
+            </select>
+            <label for="prs-date">Date to check</label>
+            <input id="prs-date" name="date" type="date" required />
+            <label for="prs-entries">
+              Do the property and all landlords have active database entries on that date?
+            </label>
+            <select id="prs-entries" name="entries">
+              <option value="">Unknown or not checked</option>
+              <option value="active">Yes, all active</option>
+              <option value="missing">No, at least one entry is missing or inactive</option>
+            </select>
+            <button type="submit">Check registration dates</button>
+            <p id="prs-database-result" role="status" aria-live="polite"></p>
+            <p>
+              <a href="https://www.legislation.gov.uk/uksi/2026/1231/schedule/1/made">Find your region by council area</a>.
+              <a href="https://www.legislation.gov.uk/uksi/2026/1231/made">See the statutory rollout dates</a>.
+            </p>
+            <p>
+              Once brought into force for possession orders,
+              <a href="https://www.legislation.gov.uk/ukpga/2025/26/section/90">section 90</a>
+              will restrict the court from making an order while a landlord, including any joint
+              landlord, is in breach of the active entry duty, except on Ground 7A or Ground 14.
+              The regional dates above apply to registration. The commencement regulations that
+              set those dates do not commence the possession order restriction.
+            </p>
+          </form>
           <section class="panel" aria-label="Court timeline">
             <h3>Court timeline</h3>
             <div id="court-timeline" class="timeline-info"></div>
