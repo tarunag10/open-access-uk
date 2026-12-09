@@ -1,10 +1,20 @@
-import { addWorkingDays } from '../deadlines/index.mjs';
+import { loadBankHolidays, parseLocalDate, toLocalDateString } from '../deadlines/index.mjs';
+import { REPAIR_DEADLINE_RULES, repairDeadline } from './deadline.mjs';
+
+// Deadline fields come from the shared rule table so these categories and the
+// browser bundle cannot drift apart.
+function deadlineFields(id) {
+  const rule = REPAIR_DEADLINE_RULES[id];
+  if (rule.hours) return { deadlineHours: rule.hours };
+  if (rule.workingDays) return { deadlineWorkingDays: rule.workingDays };
+  return { deadlineCalendarDays: rule.calendarDays };
+}
 
 const REPAIR_CATEGORIES = [
   {
     id: 'emergency',
     name: 'Emergency Repair',
-    deadlineHours: 24,
+    ...deadlineFields('emergency'),
     description:
       'Serious risk to health or safety (gas leak, exposed wiring, flooding, insecure property)',
     source: 'housing-ombudsman-guidance'
@@ -12,7 +22,7 @@ const REPAIR_CATEGORIES = [
   {
     id: 'urgent',
     name: 'Urgent Repair',
-    deadlineWorkingDays: 5,
+    ...deadlineFields('urgent'),
     description:
       'Significant impact on daily living (broken heating, toilet not working, minor leaks)',
     source: 'decents-homes-standard'
@@ -20,7 +30,7 @@ const REPAIR_CATEGORIES = [
   {
     id: 'routine',
     name: 'Routine Repair',
-    deadlineCalendarDays: 28,
+    ...deadlineFields('routine'),
     description: 'Planned maintenance and non-urgent fixes',
     source: 'housing-ombudsman-guidance'
   }
@@ -75,6 +85,12 @@ export function getRepairDeadlines(category) {
   return cat || null;
 }
 
+export function getRepairDeadline(category, reportedDate, bankHolidays) {
+  if (!getRepairDeadlines(category) || !reportedDate) return '';
+  const holidays = bankHolidays || loadBankHolidays()['england-and-wales'];
+  return repairDeadline(reportedDate, category, holidays);
+}
+
 export function createRepairRecord(data) {
   if (
     !data.propertyAddress ||
@@ -111,26 +127,17 @@ export function getDeadlineStatus(repair, currentDate) {
   const category = REPAIR_CATEGORIES.find((c) => c.id === repair.category);
   if (!category) return 'unknown';
 
-  const reported = new Date(repair.reportedDate);
-  const now = currentDate ? new Date(currentDate) : new Date();
-  const diffMs = now.getTime() - reported.getTime();
-  const diffHours = diffMs / (1000 * 60 * 60);
+  const deadline = getRepairDeadline(repair.category, repair.reportedDate);
+  if (!deadline) return 'unknown';
 
-  let deadlineHours;
-  if (category.deadlineHours) {
-    deadlineHours = category.deadlineHours;
-  } else if (category.deadlineWorkingDays) {
-    deadlineHours = category.deadlineWorkingDays * 8;
-  } else if (category.deadlineCalendarDays) {
-    deadlineHours = category.deadlineCalendarDays * 24;
-  }
+  const now = currentDate ? String(currentDate).slice(0, 10) : toLocalDateString(new Date());
+  if (now > deadline) return 'overdue';
 
-  const remainingHours = deadlineHours - diffHours;
-  const threshold = deadlineHours * 0.25;
-
-  if (remainingHours <= 0) return 'overdue';
-  if (remainingHours <= threshold) return 'due-soon';
-  return 'on-track';
+  const start = parseLocalDate(repair.reportedDate);
+  const end = parseLocalDate(deadline);
+  const windowDays = Math.max(1, Math.round((end - start) / 86400000));
+  const remainingDays = Math.round((end - parseLocalDate(now)) / 86400000);
+  return remainingDays <= windowDays * 0.25 ? 'due-soon' : 'on-track';
 }
 
 export function generateRepairReport(repair) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getRepairCategories, getHousingOmbudsmanRoute } from '../src/repairs.js';
+import { getRepairCategories, getHousingOmbudsmanRoute, createRepairCase } from '../src/repairs.js';
 
 test('getRepairCategories returns categories from shared module', () => {
   const categories = getRepairCategories();
@@ -38,4 +38,27 @@ test('getHousingOmbudsmanRoute returns objects with required fields', () => {
     assert.ok(stage.name, 'stage has name');
     assert.ok(stage.description, 'stage has description');
   }
+});
+
+test('createRepairCase derives a holiday-aware urgent deadline', () => {
+  const record = createRepairCase({
+    propertyAddress: '12 Test Street, London',
+    landlordName: 'Camden Council',
+    category: 'urgent',
+    description: 'Boiler failure',
+    reportedDate: '2026-12-23'
+  });
+  // 25 Dec, 28 Dec and 1 Jan are bank holidays, so five working days ends 4 Jan.
+  assert.equal(record.deadline, '2027-01-04');
+});
+
+test('createRepairCase keeps the emergency clock', () => {
+  const record = createRepairCase({
+    propertyAddress: '12 Test Street, London',
+    landlordName: 'Camden Council',
+    category: 'emergency',
+    description: 'Gas leak',
+    reportedDate: '2026-12-24'
+  });
+  assert.equal(record.deadline, '2026-12-25');
 });

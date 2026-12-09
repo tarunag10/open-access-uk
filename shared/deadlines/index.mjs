@@ -8,33 +8,17 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  addWorkingDays as addWorkingDaysWithHolidays,
+  parseLocalDate,
+  toLocalDateString
+} from './working-days.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..', '..');
 
-export function parseLocalDate(value) {
-  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-  const [, year, month, day] = match.map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  if (Number.isNaN(date.getTime())) return null;
-  return date;
-}
-
-export function toLocalDateString(date) {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  const y = date.getUTCFullYear ? date.getUTCFullYear() : date.getFullYear();
-  const m = date.getUTCMonth ? date.getUTCMonth() : date.getMonth();
-  const d = date.getUTCDate ? date.getUTCDate() : date.getDate();
-  return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
-}
+// Date parsing and formatting are shared with the browser bundle.
+export { parseLocalDate, toLocalDateString };
 
 // ---------------------------------------------------------------------------
 // Bank holidays — loaded from generated data, with static fallback
@@ -138,42 +122,14 @@ export const LAW_CHANGE_RULES = [
 // Working day helpers
 // ---------------------------------------------------------------------------
 
-function isWorkingDay(date, bankHolidays) {
-  const day = date.getUTCDay ? date.getUTCDay() : date.getDay();
-  if (day === 0 || day === 6) return false;
-  const dateStr = toLocalDateString(date);
-  if (bankHolidays && bankHolidays.has(dateStr)) return false;
-  return true;
-}
-
+// Holiday-aware arithmetic lives in working-days.mjs so the browser bundle can
+// inline it; this wrapper keeps the Node default of the repo's generated data.
 export function addWorkingDays(value, days, bankHolidays) {
-  if (typeof value === 'string') {
-    const parsed = parseLocalDate(value);
-    if (!parsed) return null;
-    value = parsed;
-  }
-  let date = value instanceof Date ? new Date(value.getTime()) : null;
-  if (!date) return null;
-
   if (!bankHolidays) {
     const all = loadBankHolidays();
     bankHolidays = all['england-and-wales'] || new Set();
   }
-
-  let remaining = Number(days);
-  if (remaining < 0) {
-    while (remaining < 0) {
-      date.setUTCDate(date.getUTCDate() - 1);
-      if (isWorkingDay(date, bankHolidays)) remaining += 1;
-    }
-    return toLocalDateString(date);
-  }
-
-  while (remaining > 0) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    if (isWorkingDay(date, bankHolidays)) remaining -= 1;
-  }
-  return toLocalDateString(date);
+  return addWorkingDaysWithHolidays(value, days, bankHolidays);
 }
 
 export function addMonthsCorresponding(date, months) {

@@ -90,3 +90,17 @@ test('formatDateForDisplay and buildICS exist and produce output (Phase 1)', asy
   assert.match(ics, /BEGIN:VCALENDAR/);
   assert.match(ics, /DTSTART;VALUE=DATE:20260620/);
 });
+
+test('addWorkingDays honours an explicit bank-holiday set', () => {
+  const holidays = new Set(['2026-12-25', '2026-12-28', '2027-01-01']);
+  assert.equal(addWorkingDays('2026-12-23', 5, holidays), '2027-01-04');
+  assert.equal(addWorkingDays('2026-12-23', -1, holidays), '2026-12-22');
+  assert.equal(addWorkingDays('2026-11-20', 5, new Set()), '2026-11-27');
+  assert.equal(addWorkingDays('2026-11-21', 5, new Set()), '2026-11-27');
+});
+
+test('addWorkingDays defaults to the repo generated holiday data', () => {
+  // Christmas 2026 and New Year 2027 are in data/generated/bank-holidays.json.
+  assert.equal(addWorkingDays('2026-12-23', 5), '2027-01-04');
+  assert.equal(addWorkingDays('2026-04-01', 5), '2026-04-10');
+});

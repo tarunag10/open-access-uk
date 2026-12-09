@@ -4,6 +4,7 @@
 import {
   getRepairCategories as sharedGetRepairCategories,
   getRepairDeadlines,
+  getRepairDeadline,
   createRepairRecord,
   getDeadlineStatus,
   getDisrepairEvidence,
@@ -41,7 +42,7 @@ export function createRepairCase(data) {
     status: deadlineStatus === 'overdue' ? 'overdue' : 'sent',
     organisation: data.landlordName,
     sentDate: data.reportedDate,
-    deadline: computeDeadline(record, category),
+    deadline: getRepairDeadline(record.category, record.reportedDate),
     notes: `Repair reference: ${record.referenceNumber}`,
     evidence: buildInitialEvidence(data),
     letters: [],
@@ -56,19 +57,6 @@ export function createRepairCase(data) {
     ]
   });
   return caseRecord;
-}
-
-function computeDeadline(record, category) {
-  if (!category) return '';
-  const reported = new Date(record.reportedDate);
-  if (category.deadlineHours) {
-    reported.setTime(reported.getTime() + category.deadlineHours * 60 * 60 * 1000);
-  } else if (category.deadlineWorkingDays) {
-    reported.setDate(reported.getDate() + Math.ceil(category.deadlineWorkingDays * 1.4));
-  } else if (category.deadlineCalendarDays) {
-    reported.setDate(reported.getDate() + category.deadlineCalendarDays);
-  }
-  return reported.toISOString().slice(0, 10);
 }
 
 function buildInitialEvidence(data) {
