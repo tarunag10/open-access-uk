@@ -1,3 +1,4 @@
+import { PRS_DATABASE_REGIONS, checkPrsDatabaseDuty } from '../../shared/eviction/prs-database.mjs';
 import {
   getNoticeTypes,
   getGroundsOfSection8,
@@ -198,6 +199,46 @@ function initBusinessTenancyUI() {
   updateFields();
 }
 
+function initPrsDatabaseUI() {
+  if (typeof document === 'undefined') return;
+  const databaseForm = document.querySelector('#prs-database-form');
+  if (!databaseForm) return;
+
+  const regionField = databaseForm.elements.region;
+  const output = document.querySelector('#prs-database-result');
+  const formatDate = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'long',
+    timeZone: 'UTC'
+  });
+  for (const [region] of PRS_DATABASE_REGIONS) {
+    regionField.add(new Option(region, region));
+  }
+
+  databaseForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const result = checkPrsDatabaseDuty(Object.fromEntries(new FormData(databaseForm)));
+    if (result.status === 'unknown') {
+      output.textContent = 'Select the property’s region and enter a valid date.';
+      return;
+    }
+    const messages = {
+      'before-rollout': 'The published regional rollout has not started on that date.',
+      'registration-open': 'Registration is open. The regional duty has not started on that date.',
+      'entries-unknown': 'Check whether the property and every landlord have active entries.',
+      'reported-active': 'You reported active entries for the property and every landlord.',
+      'check-compliance': 'A missing or inactive entry may breach the duty if it applies.'
+    };
+    output.textContent = messages[result.status] +
+      ' Registration opens ' + formatDate.format(new Date(result.opens)) +
+      '. The regional duty starts ' + formatDate.format(new Date(result.dutyStarts)) + '.';
+  });
+
+  databaseForm.addEventListener('input', () => {
+    output.textContent = '';
+  });
+}
+
+initPrsDatabaseUI();
 initBusinessTenancyUI();
 
 export {
