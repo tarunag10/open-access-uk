@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   addWorkingDays,
   calculateDeadline,
@@ -115,4 +116,38 @@ test('addWorkingDays defaults to the repo generated holiday data', () => {
   // Christmas 2026 and New Year 2027 are in data/generated/bank-holidays.json.
   assert.equal(addWorkingDays('2026-12-23', 5), '2027-01-04');
   assert.equal(addWorkingDays('2026-04-01', 5), '2026-04-10');
+});
+
+test('the generated bank-holiday data covers every jurisdiction up to next year', () => {
+  const data = JSON.parse(
+    readFileSync(new URL('../../data/generated/bank-holidays.json', import.meta.url), 'utf8')
+  );
+  assert.match(data.meta.retrieved_at, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(
+    data.records.map((record) => record.jurisdiction).sort(),
+    ['england-and-wales', 'northern-ireland', 'scotland']
+  );
+
+  const currentYear = new Date().getUTCFullYear();
+  const requiredYears = [currentYear, currentYear + 1];
+  for (const record of data.records) {
+    assert.deepEqual(
+      record.dates,
+      [...new Set(record.dates)].sort(),
+      `${record.jurisdiction}: dates must be sorted and unique`
+    );
+    for (const date of record.dates) {
+      assert.match(date, /^\d{4}-\d{2}-\d{2}$/);
+    }
+    for (const year of requiredYears) {
+      assert.ok(
+        record.dates.some((date) => date.startsWith(`${year}-`)),
+        `${record.jurisdiction}: no ${year} dates; run node scripts/ingest/bank-holidays.mjs`
+      );
+      assert.ok(
+        record.dates.some((date) => date.startsWith(`${year}-12-`)),
+        `${record.jurisdiction}: ${year} looks incomplete; run node scripts/ingest/bank-holidays.mjs`
+      );
+    }
+  }
 });
