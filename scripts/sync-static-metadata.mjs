@@ -75,6 +75,7 @@ const publicRepositories = repositories
 
 writeModule('open-access-uk-site/src/repositories.js', 'publicRepositories', publicRepositories);
 writeModule('contributor-tools/maintainer-helper/src/source-records.js', 'sourceRecords', sources);
+writeModule('shared/citations/source-records.mjs', 'sourceRecords', sources);
 
 console.log(
   `Synced ${publicRepositories.length} public repositories and ${sources.length} source records.`

@@ -4,6 +4,8 @@ import {
   examplePacks,
   safeCaseFilename
 } from './aggregator.js';
+import { checkSourceNotes } from '../../shared/citations/index.mjs';
+import { sourceRecords } from '../../shared/citations/source-records.mjs';
 
 const form = document.querySelector('form');
 const examplesMount = document.querySelector('#examples');
@@ -114,11 +116,11 @@ function renderCurrentGuidance() {
       url: 'https://github.com/tarunag10/open-access-uk'
     }
   ];
-  currentGuidanceMount.innerHTML = guidance
+  currentGuidanceMount.innerHTML = checkSourceNotes(guidance, sourceRecords)
     .map(
       (item) => `
     <article class="card">
-      <h3>${item.title}</h3>
+      <h3>${item.title} <span class="tag">${item.label}</span></h3>
       <p>${item.detail}</p>
       <a href="${item.url}" rel="noreferrer">${item.source}</a>
     </article>

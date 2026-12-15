@@ -7,6 +7,8 @@ import {
   buildCaseJsonExport,
   createCase
 } from './builder.js';
+import { appendCitationCheck } from '../../shared/citations/index.mjs';
+import { sourceRecords } from '../../shared/citations/source-records.mjs';
 
 export function buildExportList(c) {
   return [
@@ -16,7 +18,7 @@ export function buildExportList(c) {
       description: 'Single Markdown file with the case summary, letters, evidence, and journey.',
       filename: safeFilename(c, 'case', 'text/markdown'),
       mimeType: 'text/markdown',
-      content: buildCaseMarkdown(c)
+      content: appendCitationCheck(buildCaseMarkdown(c), sourceRecords)
     },
     {
       id: 'evidence-manifest',

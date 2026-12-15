@@ -7,13 +7,6 @@
  * manual review.
  */
 
-import { readFileSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = join(__dirname, '..', '..');
-
 export const CITATION_STATUS = {
   VERIFIED: 'verified',
   PARTIAL: 'partial',
@@ -395,6 +388,128 @@ export function checkText(text, sources = []) {
 }
 
 /**
+ * Checks one source note. A note can have an explicit quote, a link, a source
+ * id, or plain text. Returns the same shape as checkCitation.
+ */
+export function checkSourceNote(note = {}, sources = []) {
+  const citation = {};
+  if (note.sourceId) citation.sourceId = note.sourceId;
+  if (note.quote) citation.quote = note.quote;
+  if (note.url) citation.url = note.url;
+  if (!citation.quote && !citation.url && !citation.sourceId) {
+    citation.quote = note.text || note.detail || note.title || '';
+  }
+  return checkCitation(citation, sources);
+}
+
+/**
+ * Checks a list of source notes and adds citation status and label fields.
+ */
+export function checkSourceNotes(notes = [], sources = []) {
+  return (Array.isArray(notes) ? notes : []).map((note) => {
+    const citation = checkSourceNote(note, sources);
+    return { ...note, citation, status: citation.status, label: citation.label };
+  });
+}
+
+/**
+ * One-line count of citation labels.
+ */
+export function citationSummaryText(results = []) {
+  const summary = summariseCitations(results);
+  return `${summary.verified} verified, ${summary.partial} partial, ${summary.needs_review} needs review`;
+}
+
+/**
+ * Builds a Markdown source notes section with a label on each note.
+ */
+export function sourceNotesMarkdown(notes = [], sources = [], options = {}) {
+  const checked = checkSourceNotes(notes, sources);
+  const heading = options.heading || '## Current source notes';
+  const lines = [heading, '', `Citation labels: ${citationSummaryText(checked)}.`, ''];
+  if (checked.length === 0) {
+    lines.push('- No source notes.');
+  } else {
+    for (const item of checked) {
+      const parts = [];
+      if (item.title) parts.push(`**${item.title}**`);
+      if (item.detail) parts.push(item.detail);
+      if (item.source) parts.push(`Source: ${item.source}`);
+      if (item.url) parts.push(item.url);
+      lines.push(`- [${item.label}] ${parts.join(' — ')}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Builds a Markdown citation check section from quotes and links in text.
+ */
+export function citationCheckMarkdown(text, sources = [], options = {}) {
+  const results = checkText(text, sources);
+  const lines = [
+    options.heading || '## Citation check',
+    '',
+    'Labels: verified = matches data/sources.yml. partial = close match or same site. needs review = check manually.',
+    ''
+  ];
+  if (results.length === 0) {
+    lines.push('- No quotes or links found to check.');
+  } else {
+    for (const result of results) {
+      const detail = result.kind === 'quote' ? `Quote: "${result.quote}"` : `Link: ${result.url}`;
+      lines.push(`- **${result.label}** — ${detail}`);
+    }
+  }
+  lines.push('', `Summary: ${citationSummaryText(results)}.`);
+  return lines.join('\n');
+}
+
+/**
+ * Adds a citation check section to a Markdown export pack.
+ */
+export function appendCitationCheck(text, sources = [], options = {}) {
+  const body = String(text || '').trimEnd();
+  const section = citationCheckMarkdown(body, sources, options);
+  return body ? `${body}\n\n${section}` : section;
+}
+
+/**
+ * Builds an HTML citation check section for print and export packs.
+ */
+export function citationCheckHtml(text, sources = [], options = {}) {
+  const results = checkText(text, sources);
+  const heading = escapeHtml(options.heading || 'Citation check');
+  const items = results.length
+    ? results
+        .map((result) => {
+          const detail =
+            result.kind === 'quote'
+              ? `Quote: &quot;${escapeHtml(result.quote)}&quot;`
+              : `Link: ${escapeHtml(result.url)}`;
+          return `<li><strong>${escapeHtml(result.label)}</strong> — ${detail}</li>`;
+        })
+        .join('\n      ')
+    : '<li>No quotes or links found to check.</li>';
+  return `<section class="citation-check" aria-label="Citation check">
+    <h2>${heading}</h2>
+    <p>Labels: verified = matches data/sources.yml. partial = close match or same site. needs review = check manually.</p>
+    <ul>
+      ${items}
+    </ul>
+    <p>Summary: ${escapeHtml(citationSummaryText(results))}.</p>
+  </section>`;
+}
+
+/**
  * Parses data/sources.yml without a YAML dependency. Mirrors
  * scripts/yaml-records.mjs for the simple list-of-records format.
  */
@@ -441,13 +556,4 @@ export function parseSourcesYaml(text) {
   }
 
   return records;
-}
-
-/**
- * Loads source records from data/sources.yml. Returns [] if the file is absent
- * so callers can still check links with an empty list.
- */
-export function loadSources(filePath = join(root, 'data', 'sources.yml')) {
-  if (!existsSync(filePath)) return [];
-  return parseSourcesYaml(readFileSync(filePath, 'utf8'));
 }

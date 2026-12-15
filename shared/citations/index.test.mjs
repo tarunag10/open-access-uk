@@ -14,9 +14,17 @@ import {
   extractLinks,
   extractQuotes,
   checkText,
-  parseSourcesYaml,
-  loadSources
+  checkSourceNote,
+  checkSourceNotes,
+  citationSummaryText,
+  sourceNotesMarkdown,
+  citationCheckMarkdown,
+  appendCitationCheck,
+  citationCheckHtml,
+  parseSourcesYaml
 } from './index.mjs';
+import { loadSources } from './node.mjs';
+import { sourceRecords } from './source-records.mjs';
 
 const SOURCES = [
   {
@@ -220,24 +228,79 @@ test('parseSourcesYaml reads the simple records format', () => {
   assert.deepEqual(records[0].used_by, ['letter-generator', 'legal-templates']);
 });
 
-test('loadSources reads data/sources.yml and real source records check as verified', () => {
-  const sources = loadSources();
-  assert.ok(sources.length >= 10, `expected at least 10 sources, got ${sources.length}`);
-  const target = sources.find((source) => source.id === 'ico-subject-access-request');
-  assert.ok(target, 'missing ico-subject-access-request in data/sources.yml');
-
-  const result = checkCitation(
+test('checkSourceNotes labels notes by quote and link', () => {
+  const notes = [
     {
-      quote: target.name,
-      url: target.url,
-      sourceId: target.id
+      title: 'Verified note',
+      quote: 'FOI timing and accessible-help context',
+      url: SOURCES[0].url
     },
-    sources
+    {
+      title: 'Partial note',
+      url: 'https://www.gov.uk/make-a-freedom-of-information-request/other'
+    },
+    {
+      title: 'Review note',
+      quote: 'Unrelated claim',
+      url: 'https://example.org/unknown'
+    }
+  ];
+  const checked = checkSourceNotes(notes, SOURCES);
+  assert.deepEqual(
+    checked.map((note) => note.label),
+    ['verified', 'partial', 'needs review']
   );
-  assert.equal(result.status, CITATION_STATUS.VERIFIED);
-  assert.equal(result.label, 'verified');
+  assert.equal(checkSourceNote(notes[0], SOURCES).status, 'verified');
+  assert.equal(citationSummaryText(checked), '1 verified, 1 partial, 1 needs review');
 });
 
-test('loadSources returns [] for a missing file', () => {
-  assert.deepEqual(loadSources('/no/such/file.yml'), []);
+test('sourceNotesMarkdown shows a label on each source note', () => {
+  const markdown = sourceNotesMarkdown(
+    [
+      {
+        title: 'GOV.UK guidance',
+        detail: 'Checks timing and help context',
+        source: 'GOV.UK',
+        url: SOURCES[0].url
+      },
+      {
+        title: 'Unknown source',
+        detail: 'Needs a human check',
+        url: 'https://example.org/unknown'
+      }
+    ],
+    SOURCES
+  );
+  assert.match(markdown, /## Current source notes/);
+  assert.match(markdown, /- \[verified\] \*\*GOV\.UK guidance\*\*/);
+  assert.match(markdown, /- \[needs review\] \*\*Unknown source\*\*/);
+  assert.match(markdown, /1 verified, 0 partial, 1 needs review/);
+});
+
+test('citationCheckMarkdown and appendCitationCheck label quotes and links', () => {
+  const text =
+    'The pack quotes "FOI timing and accessible-help context" and links https://www.gov.uk/make-a-freedom-of-information-request/other and https://example.org/unknown.';
+  const section = citationCheckMarkdown(text, SOURCES);
+  assert.match(section, /\*\*verified\*\* — Quote: "FOI timing and accessible-help context"/);
+  assert.match(
+    section,
+    /\*\*partial\*\* — Link: https:\/\/www\.gov\.uk\/make-a-freedom-of-information-request\/other/
+  );
+  assert.match(section, /\*\*needs review\*\* — Link: https:\/\/example\.org\/unknown/);
+
+  const marked = appendCitationCheck('# Pack\n\nBody', SOURCES);
+  assert.match(marked, /^# Pack/);
+  assert.match(marked, /## Citation check/);
+});
+
+test('citationCheckHtml returns escaped labels and summary', () => {
+  const html = citationCheckHtml('"Unfounded <claim>" https://example.org/x', SOURCES);
+  assert.match(html, /class="citation-check"/);
+  assert.match(html, /<strong>needs review<\/strong>/);
+  assert.match(html, /&lt;claim&gt;/);
+  assert.match(html, /2 needs review/);
+});
+
+test('sourceRecords stays in sync with data/sources.yml', () => {
+  assert.deepEqual(sourceRecords, loadSources());
 });

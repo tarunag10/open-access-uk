@@ -1,3 +1,6 @@
+import { checkSourceNotes } from '../../../shared/citations/index.mjs';
+import { sourceRecords } from './source-records.js';
+
 export const checks = [
   {
     id: 'readme',
@@ -127,6 +130,13 @@ export const currentGuidance = [
     url: 'https://docs.github.com/en/nonprofit/contributing-to-open-source-for-good/adding-an-open-source-project'
   }
 ];
+
+/**
+ * Adds citation labels to the current source notes.
+ */
+export function annotateCurrentGuidance(sources = sourceRecords) {
+  return checkSourceNotes(currentGuidance, sources);
+}
 
 const normalize = (value) => value.toLowerCase().trim();
 const roadmapCategories = [
@@ -417,7 +427,9 @@ export function buildMaintainerLaunchPack(files, options = {}) {
       '- [ ] Add repository topics, such as civic-tech, accessibility, legaltech, or public-services, when they accurately describe the project.',
       '',
       '## Current source notes',
-      ...currentGuidance.map((item) => `- ${item.title}: ${item.detail} Source: ${item.url}`),
+      ...annotateCurrentGuidance().map(
+        (item) => `- [${item.label}] ${item.title}: ${item.detail} Source: ${item.url}`
+      ),
       '',
       '## Suggested labels',
       ...missingLabels.map((label) => `- ${label}`),

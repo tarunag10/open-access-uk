@@ -366,6 +366,19 @@ test('buildHandoffPack includes all sections', () => {
   assert.match(pack, /Test/);
 });
 
+test('buildHandoffPack labels quotes and links in a citation check', () => {
+  const c = createCase({ title: 'Citation pack' });
+  const withLetter = addLetter(c, {
+    subject: 'FOI follow-up',
+    body: 'The guidance covers "FOI timing and accessible-help context". See https://www.gov.uk/make-a-freedom-of-information-request/other and https://example.org/unknown.'
+  });
+  const pack = buildHandoffPack(withLetter);
+  assert.match(pack, /## Citation check/);
+  assert.match(pack, /\*\*verified\*\*/);
+  assert.match(pack, /\*\*partial\*\*/);
+  assert.match(pack, /\*\*needs review\*\*/);
+});
+
 test('buildCaseJsonExport returns valid JSON', () => {
   const c = createCase({ title: 'Test' });
   const json = buildCaseJsonExport(c);

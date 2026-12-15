@@ -1,6 +1,7 @@
 import {
   analyzeRepoReadiness,
   analyzeSourceFreshness,
+  annotateCurrentGuidance,
   buildCategoryIssueMarkdown,
   buildContributorOnboardingPack,
   buildIssueMarkdown,
@@ -170,10 +171,10 @@ function renderCurrentGuidance() {
       )
       .join('')}</ul>
   </article>` +
-    currentGuidance
+    annotateCurrentGuidance()
       .map(
         (item) => `<article class="card">
-    <h3>${item.title}</h3>
+    <h3>${item.title} <span class="tag">${item.label}</span></h3>
     <p>${item.detail}</p>
     <a href="${item.url}" rel="noreferrer">${item.source}</a>
   </article>`

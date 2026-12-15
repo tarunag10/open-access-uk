@@ -1,6 +1,9 @@
 // FOI Response Tracker - core logic
 // Tracks FOI requests across public authorities with deadline calculation, escalation, and export.
 
+import { appendCitationCheck } from '../../shared/citations/index.mjs';
+import { sourceRecords } from '../../shared/citations/source-records.mjs';
+
 export const STATUS_OPTIONS = [
   { value: 'draft', label: 'Drafting', description: 'Request not yet sent.' },
   { value: 'sent', label: 'Sent', description: 'Request sent, awaiting acknowledgement.' },
@@ -383,7 +386,7 @@ export function buildHandoffPack(request, options = {}) {
     '',
     '> This pack is a drafting aid, not legal advice. Verify deadlines and routes against the current GOV.UK and ICO guidance.'
   ];
-  return sections.join('\n');
+  return appendCitationCheck(sections.join('\n'), sourceRecords);
 }
 
 export function buildActionChecklist(request, today = new Date()) {
@@ -413,7 +416,7 @@ export function buildActionChecklist(request, today = new Date()) {
 
 export function buildLocalActionPack(request) {
   const checklist = buildActionChecklist(request);
-  return [
+  const pack = [
     `# Local action pack: ${request.authority || 'Authority'}`,
     '',
     `## Evidence to keep`,
@@ -435,4 +438,5 @@ export function buildLocalActionPack(request) {
     '',
     '> Drafting aid only. Verify deadlines, exemptions, and routes against current GOV.UK and ICO guidance.'
   ].join('\n');
+  return appendCitationCheck(pack, sourceRecords);
 }
