@@ -6,6 +6,8 @@ import {
   calculateETDeadline,
   parseLocalDate,
   formatDateForDisplay,
+  coversHolidayYears,
+  holidayCoverage,
   buildICS
 } from './index.mjs';
 
@@ -97,6 +99,16 @@ test('addWorkingDays honours an explicit bank-holiday set', () => {
   assert.equal(addWorkingDays('2026-12-23', -1, holidays), '2026-12-22');
   assert.equal(addWorkingDays('2026-11-20', 5, new Set()), '2026-11-27');
   assert.equal(addWorkingDays('2026-11-21', 5, new Set()), '2026-11-27');
+});
+
+test('holiday coverage reports the years the data holds', () => {
+  const holidays = new Set(['2026-12-25', '2027-01-01']);
+  assert.deepEqual(holidayCoverage(holidays), { first: '2026-12-25', last: '2027-01-01' });
+  assert.equal(coversHolidayYears(holidays, '2026-01-02', '2026-12-31'), true);
+  assert.equal(coversHolidayYears(holidays, '2026-12-30', '2027-01-05'), true);
+  assert.equal(coversHolidayYears(holidays, '2027-12-30', '2028-01-04'), false);
+  assert.equal(coversHolidayYears(new Set(), '2026-01-02', '2026-12-31'), false);
+  assert.equal(holidayCoverage(new Set()), null);
 });
 
 test('addWorkingDays defaults to the repo generated holiday data', () => {

@@ -5,7 +5,8 @@ const __m1_shared_deadlines_working_days_mjs = (() => {
  *
  * Kept free of filesystem access: callers pass the bank-holiday set to apply,
  * so the same code runs under Node, in the tests and inside the case-builder
- * bundle. An absent set counts weekends only.
+ * bundle. An absent set counts weekends only. The coverage helpers let callers
+ * spot years the set has no dates for.
  */
 
 function parseLocalDate(value) {
@@ -30,6 +31,33 @@ function toLocalDateString(date) {
   const m = date.getUTCMonth();
   const d = date.getUTCDate();
   return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
+}
+
+// First and last dates in the set, or null when it holds none.
+function holidayCoverage(bankHolidays) {
+  if (!bankHolidays || bankHolidays.size === 0) return null;
+  let first = '';
+  let last = '';
+  for (const value of bankHolidays) {
+    const date = String(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (!first || date < first) first = date;
+    if (!last || date > last) last = date;
+  }
+  return first ? { first, last } : null;
+}
+
+// True when the set holds dates for every year between two dates. The GOV.UK
+// records list each covered year in full, so a year counts as known.
+function coversHolidayYears(bankHolidays, from, to) {
+  const coverage = holidayCoverage(bankHolidays);
+  if (!coverage) return false;
+  const fromYear = Number(String(from).slice(0, 4));
+  const toYear = Number(String(to).slice(0, 4));
+  if (!fromYear || !toYear) return false;
+  return (
+    fromYear >= Number(coverage.first.slice(0, 4)) && toYear <= Number(coverage.last.slice(0, 4))
+  );
 }
 
 function isWorkingDay(date, bankHolidays) {
@@ -65,12 +93,19 @@ function addWorkingDays(value, days, bankHolidays) {
   return toLocalDateString(date);
 }
 
-return { parseLocalDate, toLocalDateString, isWorkingDay, addWorkingDays };
+return {
+  parseLocalDate,
+  toLocalDateString,
+  isWorkingDay,
+  addWorkingDays,
+  holidayCoverage,
+  coversHolidayYears
+};
 })();
 
 // ===== ../shared/repairs/deadline.mjs =====
 const __m2_shared_repairs_deadline_mjs = (() => {
-const { addWorkingDays: addWorkingDays, parseLocalDate: parseLocalDate, toLocalDateString: toLocalDateString } = __m1_shared_deadlines_working_days_mjs;
+const { addWorkingDays: addWorkingDays, coversHolidayYears: coversHolidayYears, holidayCoverage: holidayCoverage, parseLocalDate: parseLocalDate, toLocalDateString: toLocalDateString } = __m1_shared_deadlines_working_days_mjs;
 // Repair deadline rules, kept free of filesystem access so the Node modules and
 // the case-builder bundle share one calculation.
 
@@ -82,30 +117,54 @@ const REPAIR_DEADLINE_RULES = {
   routine: { calendarDays: 28 }
 };
 
-/**
- * Deadline for a repair report as YYYY-MM-DD, or '' when the date or category
- * is unknown. Working-day categories additionally skip the supplied bank
- * holidays.
- */
-function repairDeadline(reportedDate, category, bankHolidays) {
+// England & Wales has at most three bank holidays in any twelve days (25 and 26
+// December plus New Year's Day), and a five-working-day window never runs longer.
+// Adding them all when the holiday set has no data for the window keeps the
+// deadline from landing early.
+const UNKNOWN_HOLIDAY_ALLOWANCE = 3;
+
+function ruleDeadline(reportedDate, category, bankHolidays) {
+  const coverage = holidayCoverage(bankHolidays);
+  const holidayDataEnd = coverage ? coverage.last : '';
   const rule = REPAIR_DEADLINE_RULES[category];
   const start = parseLocalDate(reportedDate);
-  if (!rule || !start) return '';
+  if (!rule || !start) return { deadline: '', outsideHolidayData: false, holidayDataEnd };
 
   if (rule.workingDays) {
-    return addWorkingDays(reportedDate, rule.workingDays, bankHolidays) || '';
+    const base = addWorkingDays(reportedDate, rule.workingDays, bankHolidays) || '';
+    if (!base) return { deadline: '', outsideHolidayData: false, holidayDataEnd };
+    if (coversHolidayYears(bankHolidays, reportedDate, base)) {
+      return { deadline: base, outsideHolidayData: false, holidayDataEnd };
+    }
+    const deadline = addWorkingDays(base, UNKNOWN_HOLIDAY_ALLOWANCE, bankHolidays) || base;
+    return { deadline, outsideHolidayData: true, holidayDataEnd };
   }
 
   if (rule.hours) {
-    return toLocalDateString(new Date(start.getTime() + rule.hours * 60 * 60 * 1000));
+    const deadline = toLocalDateString(new Date(start.getTime() + rule.hours * 60 * 60 * 1000));
+    return { deadline, outsideHolidayData: false, holidayDataEnd };
   }
 
   const calendarDate = new Date(start.getTime());
   calendarDate.setUTCDate(calendarDate.getUTCDate() + rule.calendarDays);
-  return toLocalDateString(calendarDate);
+  return { deadline: toLocalDateString(calendarDate), outsideHolidayData: false, holidayDataEnd };
 }
 
-return { REPAIR_DEADLINE_RULES, repairDeadline };
+/**
+ * Deadline for a repair report as YYYY-MM-DD, or '' when the date or category
+ * is unknown. Working-day rules skip the supplied bank holidays, and add a
+ * safety margin when the holiday set has no data for the window.
+ */
+function repairDeadline(reportedDate, category, bankHolidays) {
+  return ruleDeadline(reportedDate, category, bankHolidays).deadline;
+}
+
+/** The deadline, whether it used the safety margin, and where the data ends. */
+function repairDeadlineResult(reportedDate, category, bankHolidays) {
+  return ruleDeadline(reportedDate, category, bankHolidays);
+}
+
+return { REPAIR_DEADLINE_RULES, UNKNOWN_HOLIDAY_ALLOWANCE, repairDeadline, repairDeadlineResult };
 })();
 
 // ===== src/bank-holidays.generated.js =====
@@ -119,21 +178,29 @@ return { BANK_HOLIDAYS_ENGLAND_WALES };
 
 // ===== src/repair-deadlines.js =====
 const __m4_src_repair_deadlines_js = (() => {
-const { repairDeadline: repairDeadline } = __m2_shared_repairs_deadline_mjs;
+const { repairDeadline: repairDeadline, repairDeadlineResult: repairDeadlineResult } = __m2_shared_repairs_deadline_mjs;
+const { holidayCoverage: holidayCoverage } = __m1_shared_deadlines_working_days_mjs;
 const { BANK_HOLIDAYS_ENGLAND_WALES: BANK_HOLIDAYS_ENGLAND_WALES } = __m3_src_bank_holidays_generated_js;
 // Repair deadlines for the case-builder bundle: the shared rule plus the
 // England & Wales bank-holiday dates that the build inlines.
 
+const coverage = holidayCoverage(BANK_HOLIDAYS_ENGLAND_WALES);
 
+// Last date the inlined holiday data covers, so the form can say when it ends.
+const BANK_HOLIDAY_DATA_END = coverage ? coverage.last : '';
 
 function repairCaseDeadline(reportedDate, category) {
   return repairDeadline(reportedDate, category, BANK_HOLIDAYS_ENGLAND_WALES);
 }
 
-return { repairCaseDeadline };
+function repairCaseDeadlineResult(reportedDate, category) {
+  return repairDeadlineResult(reportedDate, category, BANK_HOLIDAYS_ENGLAND_WALES);
+}
+
+return { BANK_HOLIDAY_DATA_END, repairCaseDeadline, repairCaseDeadlineResult };
 })();
 
-const { repairCaseDeadline: repairCaseDeadline } = __m4_src_repair_deadlines_js;
+const { BANK_HOLIDAY_DATA_END: BANK_HOLIDAY_DATA_END, repairCaseDeadline: repairCaseDeadline, repairCaseDeadlineResult: repairCaseDeadlineResult } = __m4_src_repair_deadlines_js;
 
 // ===== src/theme.js =====
 const __m1_src_theme_js =
@@ -2184,6 +2251,7 @@ function handleAddRepairCase(event) {
   // repair block has to be closed explicitly.
   repairFields.hidden = true;
   clearRepairDraft();
+  refreshRepairDeadlineHint();
   setActive(c.id);
   setStatus(`Repair case created: ${c.title}`);
   renderAll();
@@ -2200,6 +2268,38 @@ caseTypeSelect?.addEventListener('change', () => {
     document.querySelector('#issueCategory').value = 'housing';
   }
 });
+
+const repairDeadlineHint = document.querySelector('#repair-deadline-hint');
+
+function formatHintDate(value) {
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC'
+  });
+}
+
+// Say so when the holiday data has ended, because the deadline then carries a
+// safety margin instead of the exact count.
+function refreshRepairDeadlineHint() {
+  if (!repairDeadlineHint) return;
+  const reportedDate = document.querySelector('#reportedDate')?.value || '';
+  const category = document.querySelector('#repairCategory')?.value || 'routine';
+  const result = reportedDate ? repairCaseDeadlineResult(reportedDate, category) : null;
+  if (!result?.outsideHolidayData) {
+    repairDeadlineHint.hidden = true;
+    repairDeadlineHint.textContent = '';
+    return;
+  }
+  repairDeadlineHint.textContent = `Bank holiday dates stop at ${formatHintDate(result.holidayDataEnd)}, so this deadline allows extra days to stay safe. Check the exact date with your landlord.`;
+  repairDeadlineHint.hidden = false;
+}
+
+document.querySelector('#reportedDate')?.addEventListener('input', refreshRepairDeadlineHint);
+document.querySelector('#repairCategory')?.addEventListener('change', refreshRepairDeadlineHint);
 
 document.querySelector('#case-form')?.addEventListener('submit', (event) => {
   if (caseTypeSelect?.value === 'repair') {

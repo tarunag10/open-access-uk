@@ -10,6 +10,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   addWorkingDays as addWorkingDaysWithHolidays,
+  coversHolidayYears,
+  holidayCoverage,
   parseLocalDate,
   toLocalDateString
 } from './working-days.mjs';
@@ -17,8 +19,8 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..', '..');
 
-// Date parsing and formatting are shared with the browser bundle.
-export { parseLocalDate, toLocalDateString };
+// Date parsing, formatting and holiday coverage are shared with the browser bundle.
+export { parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears };
 
 // ---------------------------------------------------------------------------
 // Bank holidays — loaded from generated data, with static fallback

@@ -131,7 +131,13 @@
               <option value="routine">Routine (28 calendar days)</option>
             </select>
             <label for="reportedDate">Date reported</label>
-            <input id="reportedDate" name="reportedDate" type="date" />
+            <input
+              id="reportedDate"
+              name="reportedDate"
+              type="date"
+              aria-describedby="repair-deadline-hint"
+            />
+            <p class="field-hint" id="repair-deadline-hint" hidden></p>
           </div>
 
           <label for="title">Case title</label>

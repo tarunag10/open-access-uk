@@ -249,6 +249,11 @@ describe('getRepairDeadline', () => {
     assert.equal(getRepairDeadline('routine', '2026-12-30'), '2027-01-27');
   });
 
+  it('adds a safety margin once the holiday data has ended', () => {
+    assert.equal(getRepairDeadline('urgent', '2028-12-20'), '2028-12-29');
+    assert.equal(getRepairDeadline('urgent', '2029-01-02'), '2029-01-12');
+  });
+
   it('returns an empty deadline for unknown categories or bad dates', () => {
     assert.equal(getRepairDeadline('unknown', '2026-12-30'), '');
     assert.equal(getRepairDeadline('urgent', ''), '');
