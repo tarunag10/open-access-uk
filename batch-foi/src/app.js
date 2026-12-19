@@ -168,29 +168,7 @@ function parseBatchFOI(value) {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..', '..');
 
-function parseLocalDate(value) {
-  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-  const [, year, month, day] = match.map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
-    return null;
-  }
-  if (Number.isNaN(date.getTime())) return null;
-  return date;
-}
-
-function toLocalDateString(date) {
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  const y = date.getUTCFullYear ? date.getUTCFullYear() : date.getFullYear();
-  const m = date.getUTCMonth ? date.getUTCMonth() : date.getMonth();
-  const d = date.getUTCDate ? date.getUTCDate() : date.getDate();
-  return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
-}
+// Date parsing, formatting and holiday coverage are shared with the browser bundle.
 
 // ---------------------------------------------------------------------------
 // Bank holidays — loaded from generated data, with static fallback
@@ -294,42 +272,14 @@ const LAW_CHANGE_RULES = [
 // Working day helpers
 // ---------------------------------------------------------------------------
 
-function isWorkingDay(date, bankHolidays) {
-  const day = date.getUTCDay ? date.getUTCDay() : date.getDay();
-  if (day === 0 || day === 6) return false;
-  const dateStr = toLocalDateString(date);
-  if (bankHolidays && bankHolidays.has(dateStr)) return false;
-  return true;
-}
-
+// Holiday-aware arithmetic lives in working-days.mjs so the browser bundle can
+// inline it; this wrapper keeps the Node default of the repo's generated data.
 function addWorkingDays(value, days, bankHolidays) {
-  if (typeof value === 'string') {
-    const parsed = parseLocalDate(value);
-    if (!parsed) return null;
-    value = parsed;
-  }
-  let date = value instanceof Date ? new Date(value.getTime()) : null;
-  if (!date) return null;
-
   if (!bankHolidays) {
     const all = loadBankHolidays();
     bankHolidays = all['england-and-wales'] || new Set();
   }
-
-  let remaining = Number(days);
-  if (remaining < 0) {
-    while (remaining < 0) {
-      date.setUTCDate(date.getUTCDate() - 1);
-      if (isWorkingDay(date, bankHolidays)) remaining += 1;
-    }
-    return toLocalDateString(date);
-  }
-
-  while (remaining > 0) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    if (isWorkingDay(date, bankHolidays)) remaining -= 1;
-  }
-  return toLocalDateString(date);
+  return addWorkingDaysWithHolidays(value, days, bankHolidays);
 }
 
 function addMonthsCorresponding(date, months) {
@@ -346,6 +296,26 @@ function addMonthsCorresponding(date, months) {
 // Main deadline calculator
 // ---------------------------------------------------------------------------
 
+const DEFAULT_REVIEW_NOTE =
+  'Check the start date, service, and any exceptions against current official guidance.';
+
+function deadlineResult(rule, targetDate, options = {}) {
+  const reason = options.reason || 'check_rule_and_facts';
+  const fields = {
+    ruleId: verifiedField(rule.id),
+    targetDate: targetDate
+      ? verifiedField(targetDate)
+      : humanReviewField(null, { reason, note: options.reviewNote }),
+    explanation: verifiedField(options.explanation || rule.explanation)
+  };
+  const reviewNote = rule.conservative_note || options.reviewNote || DEFAULT_REVIEW_NOTE;
+  fields.conservative_note = humanReviewField(reviewNote, { reason });
+  if (options.expired) fields.expired = verifiedField(true);
+  if (options.notYetEffective) fields.not_yet_effective = verifiedField(true);
+  if (options.effectiveFrom) fields.effective_from = verifiedField(options.effectiveFrom);
+  return createResult(fields);
+}
+
 function calculateDeadline(startDate, rule, jurisdiction) {
   const date = parseLocalDate(startDate);
   if (!date || !rule) return null;
@@ -353,24 +323,40 @@ function calculateDeadline(startDate, rule, jurisdiction) {
   const today = toLocalDateString(new Date());
 
   if (rule.valid_until && today > rule.valid_until) {
+    const conservativeNote =
+      rule.conservative_note || 'This time limit may have changed. Check current legislation.';
     return {
       ruleId: rule.id,
       targetDate: null,
       explanation: rule.explanation,
-      conservative_note:
-        rule.conservative_note || 'This time limit may have changed. Check current legislation.',
-      expired: true
+      conservative_note: conservativeNote,
+      expired: true,
+      result: deadlineResult(rule, null, {
+        reason: 'rule_expired',
+        reviewNote: conservativeNote,
+        expired: true
+      })
     };
   }
 
   if (rule.valid_from && today < rule.valid_from) {
+    const explanation = `This new time limit takes effect from ${rule.valid_from}. Until then, the previous limit applies.`;
+    const conservativeNote =
+      rule.conservative_note || 'Wait for the rule to take effect, then check the dates again.';
     return {
       ruleId: rule.id,
       targetDate: null,
-      explanation: `This new time limit takes effect from ${rule.valid_from}. Until then, the previous limit applies.`,
+      explanation,
       conservative_note: rule.conservative_note,
       not_yet_effective: true,
-      effective_from: rule.valid_from
+      effective_from: rule.valid_from,
+      result: deadlineResult(rule, null, {
+        reason: 'rule_not_yet_effective',
+        explanation,
+        reviewNote: conservativeNote,
+        notYetEffective: true,
+        effectiveFrom: rule.valid_from
+      })
     };
   }
 
@@ -387,11 +373,13 @@ function calculateDeadline(startDate, rule, jurisdiction) {
   }
 
   if (rule.days && rule.day_type === 'working') {
+    const targetDate = addWorkingDays(startDate, Number(rule.days), bankHolidays);
     return removeUndefined({
       ruleId: rule.id,
-      targetDate: addWorkingDays(startDate, Number(rule.days), bankHolidays),
+      targetDate,
       explanation: rule.explanation,
-      conservative_note: rule.conservative_note
+      conservative_note: rule.conservative_note,
+      result: deadlineResult(rule, targetDate)
     });
   }
 
@@ -399,12 +387,14 @@ function calculateDeadline(startDate, rule, jurisdiction) {
   if (rule.days) result.setUTCDate(result.getUTCDate() + Number(rule.days));
   if (rule.weeks) result.setUTCDate(result.getUTCDate() + Number(rule.weeks) * 7);
   if (rule.months) result = addMonthsCorresponding(result, rule.months);
+  const targetDate = toLocalDateString(result);
 
   return removeUndefined({
     ruleId: rule.id,
-    targetDate: toLocalDateString(result),
+    targetDate,
     explanation: rule.explanation,
-    conservative_note: rule.conservative_note
+    conservative_note: rule.conservative_note,
+    result: deadlineResult(rule, targetDate)
   });
 }
 
@@ -432,13 +422,20 @@ function calculateETDeadline(effectiveDateOfTermination, earlyConciliationDays =
     deadline.setUTCDate(deadline.getUTCDate() + Number(earlyConciliationDays));
   }
 
+  const targetDate = toLocalDateString(deadline);
+  const note = useSixMonth
+    ? '6-month limit under ERA 2025 (from October 2026). Check if a 3-month limit applies to your claim type.'
+    : '3 months less one day from effective date of termination. ACAS Early Conciliation pauses the clock.';
   return {
-    targetDate: toLocalDateString(deadline),
+    targetDate,
     months,
     earlyConciliationDays,
-    note: useSixMonth
-      ? '6-month limit under ERA 2025 (from October 2026). Check if a 3-month limit applies to your claim type.'
-      : '3 months less one day from effective date of termination. ACAS Early Conciliation pauses the clock.'
+    note,
+    result: createResult({
+      targetDate: verifiedField(targetDate),
+      months: verifiedField(months),
+      note: humanReviewField(note, { reason: 'check_claim_type_and_jurisdiction' })
+    })
   };
 }
 

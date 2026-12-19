@@ -45,6 +45,27 @@ test('generateAdviserPack labels quotes and links in a citation check', () => {
   assert.ok(pack.citations.some((result) => result.status === 'verified'));
 });
 
+test('generateAdviserPack labels calculated dates and human review notes', () => {
+  const pack = generateAdviserPack({
+    title: 'Label case',
+    deadlines: [
+      {
+        ruleId: 'foi-response',
+        startDate: '2026-06-01',
+        targetDate: '2026-06-29',
+        status: 'pending',
+        note: 'Confirm bank holidays and date of receipt.'
+      }
+    ]
+  });
+  assert.ok(pack.html.includes('verified = calculated by the rule engine'));
+  assert.ok(pack.html.includes('human review = check this yourself'));
+  assert.ok(pack.html.includes('2026-06-29 [verified]'));
+  assert.ok(pack.html.includes('Confirm bank holidays and date of receipt. [human review]'));
+  assert.ok(!pack.html.includes('Verify all content against current official sources.'));
+  assert.match(pack.labelGuide, /human review/);
+});
+
 test('generateAdviserPack returns null for no case', () => {
   assert.equal(generateAdviserPack(null), null);
 });

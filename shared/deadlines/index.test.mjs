@@ -25,39 +25,71 @@ test('employment tribunal time limit transition follows the relevant claim date'
 });
 
 test('calculates working-day, week, and month deadlines', () => {
-  assert.deepEqual(
-    calculateDeadline('2026-06-02', {
-      id: 'foi-response',
-      days: '20',
-      day_type: 'working',
-      explanation: '20 working days'
-    }),
-    {
-      ruleId: 'foi-response',
-      targetDate: '2026-06-30',
-      explanation: '20 working days'
-    }
-  );
+  const foi = calculateDeadline('2026-06-02', {
+    id: 'foi-response',
+    days: '20',
+    day_type: 'working',
+    explanation: '20 working days'
+  });
+  assert.equal(foi.ruleId, 'foi-response');
+  assert.equal(foi.targetDate, '2026-06-30');
+  assert.equal(foi.explanation, '20 working days');
+  assert.equal(foi.result.fields.targetDate.label, 'verified');
+  assert.equal(foi.result.fields.explanation.label, 'verified');
+  assert.equal(foi.result.fields.conservative_note.label, 'human review');
+  assert.deepEqual(foi.result.verified, ['ruleId', 'targetDate', 'explanation']);
+  assert.deepEqual(foi.result.humanReview, ['conservative_note']);
 
-  assert.equal(
-    calculateDeadline('2026-06-02', {
-      id: 'sar-response',
-      months: '1',
-      day_type: 'calendar',
-      explanation: 'one month'
-    }).targetDate,
-    '2026-07-02'
-  );
+  const sar = calculateDeadline('2026-06-02', {
+    id: 'sar-response',
+    months: '1',
+    day_type: 'calendar',
+    explanation: 'one month'
+  });
+  assert.equal(sar.targetDate, '2026-07-02');
+  assert.equal(sar.result.fields.targetDate.label, 'verified');
 
-  assert.equal(
-    calculateDeadline('2026-06-02', {
-      id: 'finance',
-      weeks: '8',
-      day_type: 'calendar',
-      explanation: '8 weeks'
-    }).targetDate,
-    '2026-07-28'
-  );
+  const finance = calculateDeadline('2026-06-02', {
+    id: 'finance',
+    weeks: '8',
+    day_type: 'calendar',
+    explanation: '8 weeks'
+  });
+  assert.equal(finance.targetDate, '2026-07-28');
+  assert.equal(finance.result.fields.targetDate.label, 'verified');
+});
+
+test('expired and future rules label the missing date for human review', () => {
+  const expired = calculateDeadline('2026-06-02', {
+    id: 'old-rule',
+    months: 1,
+    explanation: 'Old rule',
+    valid_until: '2020-01-01'
+  });
+  assert.equal(expired.expired, true);
+  assert.equal(expired.result.fields.targetDate.label, 'human review');
+  assert.equal(expired.result.fields.targetDate.reason, 'rule_expired');
+  assert.equal(expired.result.fields.conservative_note.label, 'human review');
+
+  const future = calculateDeadline('2026-06-02', {
+    id: 'future-rule',
+    months: 1,
+    explanation: 'Future rule',
+    valid_from: '2099-01-01'
+  });
+  assert.equal(future.not_yet_effective, true);
+  assert.equal(future.result.fields.targetDate.label, 'human review');
+  assert.equal(future.result.fields.targetDate.reason, 'rule_not_yet_effective');
+  assert.equal(future.result.fields.not_yet_effective.label, 'verified');
+});
+
+test('ET deadline result labels the calculated date and the review note', () => {
+  const et = calculateETDeadline('2026-10-01');
+  assert.equal(et.targetDate, '2027-03-31');
+  assert.equal(et.result.fields.targetDate.label, 'verified');
+  assert.equal(et.result.fields.months.label, 'verified');
+  assert.equal(et.result.fields.note.label, 'human review');
+  assert.match(et.result.summary, /2 verified, 1 human review/);
 });
 
 test('parseLocalDate is UTC-safe and roundtrips (Phase 1 reconcile)', () => {
@@ -123,10 +155,11 @@ test('the generated bank-holiday data covers every jurisdiction up to next year'
     readFileSync(new URL('../../data/generated/bank-holidays.json', import.meta.url), 'utf8')
   );
   assert.match(data.meta.retrieved_at, /^\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(
-    data.records.map((record) => record.jurisdiction).sort(),
-    ['england-and-wales', 'northern-ireland', 'scotland']
-  );
+  assert.deepEqual(data.records.map((record) => record.jurisdiction).sort(), [
+    'england-and-wales',
+    'northern-ireland',
+    'scotland'
+  ]);
 
   const currentYear = new Date().getUTCFullYear();
   const requiredYears = [currentYear, currentYear + 1];

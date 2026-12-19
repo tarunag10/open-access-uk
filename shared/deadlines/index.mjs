@@ -15,6 +15,7 @@ import {
   parseLocalDate,
   toLocalDateString
 } from './working-days.mjs';
+import { createResult, verifiedField, humanReviewField } from '../results/index.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, '..', '..');
@@ -148,6 +149,26 @@ export function addMonthsCorresponding(date, months) {
 // Main deadline calculator
 // ---------------------------------------------------------------------------
 
+const DEFAULT_REVIEW_NOTE =
+  'Check the start date, service, and any exceptions against current official guidance.';
+
+function deadlineResult(rule, targetDate, options = {}) {
+  const reason = options.reason || 'check_rule_and_facts';
+  const fields = {
+    ruleId: verifiedField(rule.id),
+    targetDate: targetDate
+      ? verifiedField(targetDate)
+      : humanReviewField(null, { reason, note: options.reviewNote }),
+    explanation: verifiedField(options.explanation || rule.explanation)
+  };
+  const reviewNote = rule.conservative_note || options.reviewNote || DEFAULT_REVIEW_NOTE;
+  fields.conservative_note = humanReviewField(reviewNote, { reason });
+  if (options.expired) fields.expired = verifiedField(true);
+  if (options.notYetEffective) fields.not_yet_effective = verifiedField(true);
+  if (options.effectiveFrom) fields.effective_from = verifiedField(options.effectiveFrom);
+  return createResult(fields);
+}
+
 export function calculateDeadline(startDate, rule, jurisdiction) {
   const date = parseLocalDate(startDate);
   if (!date || !rule) return null;
@@ -155,24 +176,40 @@ export function calculateDeadline(startDate, rule, jurisdiction) {
   const today = toLocalDateString(new Date());
 
   if (rule.valid_until && today > rule.valid_until) {
+    const conservativeNote =
+      rule.conservative_note || 'This time limit may have changed. Check current legislation.';
     return {
       ruleId: rule.id,
       targetDate: null,
       explanation: rule.explanation,
-      conservative_note:
-        rule.conservative_note || 'This time limit may have changed. Check current legislation.',
-      expired: true
+      conservative_note: conservativeNote,
+      expired: true,
+      result: deadlineResult(rule, null, {
+        reason: 'rule_expired',
+        reviewNote: conservativeNote,
+        expired: true
+      })
     };
   }
 
   if (rule.valid_from && today < rule.valid_from) {
+    const explanation = `This new time limit takes effect from ${rule.valid_from}. Until then, the previous limit applies.`;
+    const conservativeNote =
+      rule.conservative_note || 'Wait for the rule to take effect, then check the dates again.';
     return {
       ruleId: rule.id,
       targetDate: null,
-      explanation: `This new time limit takes effect from ${rule.valid_from}. Until then, the previous limit applies.`,
+      explanation,
       conservative_note: rule.conservative_note,
       not_yet_effective: true,
-      effective_from: rule.valid_from
+      effective_from: rule.valid_from,
+      result: deadlineResult(rule, null, {
+        reason: 'rule_not_yet_effective',
+        explanation,
+        reviewNote: conservativeNote,
+        notYetEffective: true,
+        effectiveFrom: rule.valid_from
+      })
     };
   }
 
@@ -189,11 +226,13 @@ export function calculateDeadline(startDate, rule, jurisdiction) {
   }
 
   if (rule.days && rule.day_type === 'working') {
+    const targetDate = addWorkingDays(startDate, Number(rule.days), bankHolidays);
     return removeUndefined({
       ruleId: rule.id,
-      targetDate: addWorkingDays(startDate, Number(rule.days), bankHolidays),
+      targetDate,
       explanation: rule.explanation,
-      conservative_note: rule.conservative_note
+      conservative_note: rule.conservative_note,
+      result: deadlineResult(rule, targetDate)
     });
   }
 
@@ -201,12 +240,14 @@ export function calculateDeadline(startDate, rule, jurisdiction) {
   if (rule.days) result.setUTCDate(result.getUTCDate() + Number(rule.days));
   if (rule.weeks) result.setUTCDate(result.getUTCDate() + Number(rule.weeks) * 7);
   if (rule.months) result = addMonthsCorresponding(result, rule.months);
+  const targetDate = toLocalDateString(result);
 
   return removeUndefined({
     ruleId: rule.id,
-    targetDate: toLocalDateString(result),
+    targetDate,
     explanation: rule.explanation,
-    conservative_note: rule.conservative_note
+    conservative_note: rule.conservative_note,
+    result: deadlineResult(rule, targetDate)
   });
 }
 
@@ -234,13 +275,20 @@ export function calculateETDeadline(effectiveDateOfTermination, earlyConciliatio
     deadline.setUTCDate(deadline.getUTCDate() + Number(earlyConciliationDays));
   }
 
+  const targetDate = toLocalDateString(deadline);
+  const note = useSixMonth
+    ? '6-month limit under ERA 2025 (from October 2026). Check if a 3-month limit applies to your claim type.'
+    : '3 months less one day from effective date of termination. ACAS Early Conciliation pauses the clock.';
   return {
-    targetDate: toLocalDateString(deadline),
+    targetDate,
     months,
     earlyConciliationDays,
-    note: useSixMonth
-      ? '6-month limit under ERA 2025 (from October 2026). Check if a 3-month limit applies to your claim type.'
-      : '3 months less one day from effective date of termination. ACAS Early Conciliation pauses the clock.'
+    note,
+    result: createResult({
+      targetDate: verifiedField(targetDate),
+      months: verifiedField(months),
+      note: humanReviewField(note, { reason: 'check_claim_type_and_jurisdiction' })
+    })
   };
 }
 

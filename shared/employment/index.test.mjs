@@ -53,6 +53,9 @@ test('getACASDeadline returns 3 months minus 1 day from dismissal', () => {
   assert.equal(typeof deadline, 'object');
   assert.equal(deadline.targetDate, '2026-04-14');
   assert.equal(deadline.months, 3);
+  assert.equal(deadline.result.fields.targetDate.label, 'verified');
+  assert.equal(deadline.result.fields.months.label, 'verified');
+  assert.equal(deadline.result.fields.note.label, 'human review');
 });
 
 test('getACASDeadline applies the six-month rule by relevant-date boundary', () => {
@@ -99,6 +102,9 @@ test('getRemedyCalculator applies statutory age bands and capped weekly pay', ()
   assert.equal(result.basicAward, 8261);
   assert.equal(result.compensatoryAward, null);
   assert.equal(result.total, null);
+  assert.equal(result.result.fields.basicAward.label, 'verified');
+  assert.equal(result.result.fields.compensatoryAward.label, 'human review');
+  assert.equal(result.result.fields.total.label, 'human review');
 });
 
 test('getRemedyCalculator caps basic award service at 20 years', () => {
@@ -126,6 +132,8 @@ test('getRemedyCalculator never calculates compensatory damages from a single in
 test('getRemedyCalculator returns no estimate if required facts are missing', () => {
   const result = getRemedyCalculator({});
   assert.equal(result.basicAward, null);
+  assert.equal(result.result.fields.basicAward.label, 'human review');
+  assert.equal(result.result.fields.basicAward.reason, 'missing_or_out_of_scope_facts');
 });
 
 test('getRemedyCalculator withholds estimate when historical pay cap is not covered', () => {

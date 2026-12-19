@@ -2,6 +2,7 @@
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs employment-tribunal
 
 // ===== ../../shared/employment/index.mjs =====
+
 const CLAIM_TYPES = [
   {
     id: 'unfair-dismissal',
@@ -93,14 +94,26 @@ function getACASDeadline(dismissalDate, earlyConciliationDays = 0, claimType = n
     targetMonth.setUTCDate(targetMonth.getUTCDate() + Number(earlyConciliationDays));
   }
 
+  const targetDate = toLocalDateString(targetMonth);
+  const note =
+    months === 6
+      ? 'Six-month time limit for most claims from 1 October 2026; confirm claim-specific and jurisdictional exceptions.'
+      : 'Three months less one day from the effective date of termination. ACAS Early Conciliation pauses the clock.';
   return {
-    targetDate: toLocalDateString(targetMonth),
+    targetDate,
     months,
     earlyConciliationDays,
-    note:
-      months === 6
-        ? 'Six-month time limit for most claims from 1 October 2026; confirm claim-specific and jurisdictional exceptions.'
-        : 'Three months less one day from the effective date of termination. ACAS Early Conciliation pauses the clock.'
+    note,
+    result: createResult({
+      targetDate: verifiedField(targetDate),
+      months: verifiedField(months),
+      note: humanReviewField(note, {
+        reason:
+          months === 6
+            ? 'check_claim_specific_and_jurisdiction'
+            : 'check_service_and_early_conciliation'
+      })
+    })
   };
 }
 
@@ -152,7 +165,18 @@ function getRemedyCalculator(data) {
     !dismissalDate ||
     data.dismissalDate < '2025-04-06'
   ) {
-    return { basicAward: null, compensatoryAward: null, total: null };
+    return {
+      basicAward: null,
+      compensatoryAward: null,
+      total: null,
+      result: createResult({
+        basicAward: humanReviewField(null, { reason: 'missing_or_out_of_scope_facts' }),
+        compensatoryAward: humanReviewField(null, {
+          reason: 'needs_evidence_and_human_judgement'
+        }),
+        total: humanReviewField(null, { reason: 'needs_evidence_and_human_judgement' })
+      })
+    };
   }
   const cappedYears = Math.min(Math.floor(yearsOfService), 20);
   const weeklyPayLimit = data.dismissalDate >= '2026-04-06' ? 751 : 719;
@@ -167,7 +191,14 @@ function getRemedyCalculator(data) {
   return {
     basicAward,
     compensatoryAward,
-    total: null
+    total: null,
+    result: createResult({
+      basicAward: verifiedField(basicAward),
+      compensatoryAward: humanReviewField(null, {
+        reason: 'needs_evidence_and_human_judgement'
+      }),
+      total: humanReviewField(null, { reason: 'needs_evidence_and_human_judgement' })
+    })
   };
 }
 

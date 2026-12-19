@@ -18,6 +18,7 @@ const requiredRootFiles = [
   'shared/privacy/local-storage.mjs',
   'shared/exports/index.mjs',
   'shared/deadlines/index.mjs',
+  'shared/results/index.mjs',
   'shared/design-tokens.mjs',
   'shared/case/index.mjs'
 ];
