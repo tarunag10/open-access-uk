@@ -128,7 +128,7 @@ export const JOURNEY_TOOLS = [
   {
     id: 'foi-tracker',
     label: 'FOI Response Tracker',
-    url: 'https://foi-tracker.vercel.app/',
+    url: 'https://github.com/tarunag10/open-access-uk/tree/main/foi-tracker',
     category: 'foi',
     description: 'Track FOI requests, deadlines, and escalations.'
   }
