@@ -38,7 +38,10 @@ test('the inlined holiday data matches the generated GOV.UK file', () => {
   );
   const england = data.records.find((record) => record.jurisdiction === 'england-and-wales');
   const dates = [...new Set(england.dates)].sort();
-  const module = readFileSync(new URL('../src/bank-holidays.generated.js', import.meta.url), 'utf8');
+  const module = readFileSync(
+    new URL('../src/bank-holidays.generated.js', import.meta.url),
+    'utf8'
+  );
   const match = module.match(/new Set\((\[.*\])\)/);
   assert.ok(match, 'the generated module must hold a Set of dates');
   assert.deepEqual(JSON.parse(match[1]), dates);

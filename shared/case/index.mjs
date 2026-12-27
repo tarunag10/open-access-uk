@@ -27,15 +27,29 @@ function generateId() {
  */
 export function createCase(title, options = {}) {
   const now = new Date().toISOString();
+  const {
+    parties = [],
+    events = [],
+    deadlines = [],
+    documents = [],
+    letters = [],
+    route = {},
+    ...rest
+  } = options;
   return {
-    ...DEFAULT_CASE,
+    schemaVersion: DEFAULT_CASE.schemaVersion,
+    ...rest,
     id: generateId(),
     createdAt: now,
     updatedAt: now,
     title: title || 'Untitled case',
     jurisdiction: options.jurisdiction || 'uk',
-    parties: options.parties || [],
-    ...options
+    parties: [...parties],
+    events: [...events],
+    deadlines: [...deadlines],
+    documents: [...documents],
+    letters: [...letters],
+    route: { ...route }
   };
 }
 
@@ -126,7 +140,8 @@ export function addParty(caseObj, party) {
  * Merges events from an incoming array into an existing case.
  * Deduplicates by (date + type + summary).
  */
-export function mergeEvents(existing, incoming) {
+export function mergeEvents(existing, incoming = []) {
+  if (!Array.isArray(existing.events)) existing.events = [];
   const seen = new Set(existing.events.map((e) => `${e.date}:${e.type}:${e.summary}`));
   for (const event of incoming) {
     const key = `${event.date}:${event.type}:${event.summary}`;
@@ -150,19 +165,27 @@ export function mergeCases(existing, incoming) {
   existing.title = incoming.title || existing.title;
   existing.jurisdiction = incoming.jurisdiction || existing.jurisdiction;
   existing.updatedAt = new Date().toISOString();
+  for (const field of ['parties', 'events', 'deadlines', 'documents', 'letters']) {
+    if (!Array.isArray(existing[field])) existing[field] = [];
+  }
+  const incomingParties = incoming.parties || [];
+  const incomingEvents = incoming.events || [];
+  const incomingDeadlines = incoming.deadlines || [];
+  const incomingDocuments = incoming.documents || [];
+  const incomingLetters = incoming.letters || [];
 
   // Merge parties: incoming overrides existing by role
-  for (const party of incoming.parties) {
+  for (const party of incomingParties) {
     const idx = existing.parties.findIndex((p) => p.role === party.role);
     if (idx >= 0) existing.parties[idx] = party;
     else existing.parties.push(party);
   }
 
   // Merge events (deduplicated)
-  mergeEvents(existing, incoming.events);
+  mergeEvents(existing, incomingEvents);
 
   // Merge deadlines: latest status wins per ruleId
-  for (const dl of incoming.deadlines) {
+  for (const dl of incomingDeadlines) {
     const idx = existing.deadlines.findIndex((d) => d.ruleId === dl.ruleId);
     if (idx >= 0) existing.deadlines[idx] = dl;
     else existing.deadlines.push(dl);
@@ -170,7 +193,7 @@ export function mergeCases(existing, incoming) {
 
   // Merge documents: deduplicate by name + addedAt
   const docKeys = new Set(existing.documents.map((d) => `${d.name}:${d.addedAt}`));
-  for (const doc of incoming.documents) {
+  for (const doc of incomingDocuments) {
     const key = `${doc.name}:${doc.addedAt}`;
     if (!docKeys.has(key)) {
       existing.documents.push(doc);
@@ -179,7 +202,7 @@ export function mergeCases(existing, incoming) {
   }
 
   // Merge letters: latest renderedAt wins per templateId
-  for (const letter of incoming.letters) {
+  for (const letter of incomingLetters) {
     const idx = existing.letters.findIndex((l) => l.templateId === letter.templateId);
     if (idx >= 0 && letter.renderedAt > existing.letters[idx].renderedAt) {
       existing.letters[idx] = letter;

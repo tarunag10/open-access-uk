@@ -2,8 +2,8 @@
  * bundle-tool.mjs
  *
  * Regenerates each tool's src/app.js by:
- *   1. Resolving shared/ imports from src/tracker.js
- *   2. Inlining the current shared module content
+ *   1. Resolving shared/ imports from src/tracker.js (including transitive imports)
+ *   2. Wrapping each shared module in its own scope so same-named helpers cannot collide
  *   3. Preserving the tool-specific app logic (DOM handlers, form code)
  *
  * Usage:
@@ -14,7 +14,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -37,14 +37,68 @@ const TOOL_DIRS = [
   'uc-sanctions'
 ];
 
+const NODE_SHIMS = {
+  'node:fs': {
+    existsSync: '() => false',
+    readFileSync: '() => { throw new Error("fs unavailable in browser"); }'
+  },
+  'node:path': {
+    join: "(...parts) => parts.filter(Boolean).join('/').replace(/\\/+/g, '/')",
+    dirname: "(value) => String(value).replace(/\\/[^/]*$/, '')"
+  },
+  'node:url': {
+    fileURLToPath: "(value) => String(value).replace(/^file:\\/\\//, '')"
+  }
+};
+
+function parseImportClause(clause) {
+  const result = { defaultName: null, namespace: null, names: [] };
+  let rest = clause.trim();
+
+  if (!rest.startsWith('{') && !rest.startsWith('*')) {
+    const comma = rest.indexOf(',');
+    if (comma === -1) {
+      result.defaultName = rest.trim();
+      return result;
+    }
+    result.defaultName = rest.slice(0, comma).trim();
+    rest = rest.slice(comma + 1).trim();
+  }
+
+  if (rest.startsWith('*')) {
+    const match = rest.match(/\*\s+as\s+([A-Za-z_$][\w$]*)/);
+    result.namespace = match ? match[1] : null;
+    return result;
+  }
+
+  if (rest.startsWith('{')) {
+    const inner = rest.slice(1, rest.lastIndexOf('}'));
+    for (const part of inner.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const parts = trimmed.split(/\s+as\s+/);
+      const imported = parts[0].trim();
+      const local = (parts[1] || parts[0]).trim();
+      result.names.push({ imported, local });
+    }
+  }
+
+  return result;
+}
+
+function destructureClause(parsed) {
+  const pieces = [];
+  if (parsed.names.length) {
+    pieces.push(
+      `{ ${parsed.names.map((n) => (n.imported === n.local ? n.imported : `${n.imported}: ${n.local}`)).join(', ')} }`
+    );
+  }
+  if (parsed.defaultName) pieces.push(parsed.defaultName);
+  return pieces.length ? `const ${pieces.join(', ')} = ` : '';
+}
+
 /**
- * Build a fresh app.js for a tool.
- *
- * Strategy:
- *   - Read current app.js to extract the app logic portion (after inlined modules).
- *   - Read tracker.js to find which shared modules it imports.
- *   - Inline fresh copies of those shared modules.
- *   - Concatenate: banner + fresh inlined modules + theme + app logic.
+ * Builds a fresh app.js for a tool.
  */
 function bundleApp(toolDir) {
   const appPath = join(root, toolDir, 'src', 'app.js');
@@ -62,78 +116,185 @@ function bundleApp(toolDir) {
   const currentApp = readFileSync(appPath, 'utf8');
   const trackerSrc = readFileSync(trackerPath, 'utf8');
 
-  // 1. Find shared module imports from tracker.js
-  const importPaths = [];
-  const importRegex = /import\s+(?:[^;]+)\s+from\s+['"]([^'"]+)['"]/g;
-  let match;
-  while ((match = importRegex.exec(trackerSrc)) !== null) {
-    if (match[1].startsWith('../../shared/')) {
-      importPaths.push(match[1]);
-    }
-  }
+  /** @type {Map<string, {varName: string, exports: Array<{exported: string, local: string}>}>} */
+  const modules = new Map();
+  const blocks = [];
 
-  // 2. Inline fresh copies of shared modules
-  const inlinedModules = [];
-  for (const importPath of importPaths) {
-    const sharedPath = join(root, importPath.replace('../../', ''));
-    if (!existsSync(sharedPath)) {
-      console.warn(`  WARN  ${toolDir}  (shared module not found: ${importPath})`);
-      continue;
-    }
-    const moduleSrc = readFileSync(sharedPath, 'utf8');
-    // Strip export keywords for inlining
-    const stripped = moduleSrc
-      .replace(/^import\s+[^;]+;\n?/gm, '')
-      .replace(/^export\s+const\s+/gm, 'const ')
-      .replace(/^export\s+function\s+/gm, 'function ')
-      .replace(/^export\s+\{\s*[^}]+\s*\};?\n?/gm, '')
-      .replace(/^export\s+default\s+/gm, '');
-    inlinedModules.push(`// ===== ${importPath} =====\n${stripped}`);
-  }
+  const loadModule = (absPath) => {
+    const resolved = resolve(absPath);
+    if (modules.has(resolved)) return modules.get(resolved);
+    const source = readFileSync(resolved, 'utf8');
+    const varName = `__oa_mod_${modules.size}`;
+    const entry = { varName, exports: [] };
+    modules.set(resolved, entry);
 
-  // 3. Extract app logic: everything after the inlined shared/tracker section
-  //    The marker is typically "// ===== App logic =====" or the first section after tracker.js
-  //    Look for the first line that isn't a comment or whitespace after the inlined section
-  const appLogicMarker = /\n\/\/ ===== (?:App logic|Theme init|src\/app\.js)/g;
-  const appLogicMatches = [...currentApp.matchAll(appLogicMarker)];
-  const appLogicStart = appLogicMatches.length
-    ? appLogicMatches[appLogicMatches.length - 1].index
-    : -1;
-  let appLogic = appLogicStart >= 0 ? currentApp.slice(appLogicStart + 1) : currentApp;
+    const imports = [];
+    const body = source.replace(
+      /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]\s*;?[ \t]*$/gm,
+      (full, clause, spec) => {
+        imports.push({ clause: clause.trim(), spec });
+        return '';
+      }
+    );
 
-  // 4. Build the banner and assemble
-  const banner =
-    `// ${toolDir}/src/app.js — generated bundle (all shared modules inlined)\n` +
-    `// Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs ${toolDir}\n\n`;
+    const exportLists = [];
+    let bodyOnly = body.replace(/^export\s*\{([\s\S]*?)\}\s*;?[ \t]*$/gm, (full, list) => {
+      exportLists.push(list);
+      return '';
+    });
 
-  // Add theme module inline if not already covered by imports
-  const themeSrc = [];
-  if (!importPaths.some((p) => p.includes('theme'))) {
-    const themePath = join(root, 'shared', 'theme', 'index.mjs');
-    if (existsSync(themePath)) {
-      const themeModule = readFileSync(themePath, 'utf8')
-        .replace(/^export\s+const\s+/gm, 'const ')
-        .replace(/^export\s+function\s+/gm, 'function ')
-        .replace(/^export\s+\{\s*[^}]+\s*\};?\n?/gm, '');
-      themeSrc.push(`// ===== ../../shared/theme/index.mjs =====\n${themeModule}`);
-    }
-  }
-
-  // Build the tracker inline (with escapeHtml and other helpers)
-  let trackerHelpers = trackerSrc.replace(/^import\s+[^;]+;\n?/gm, '');
-  // Trackers sometimes define a local alias/helper with the same name as an
-  // inlined shared export. Keep both implementations available by namespacing
-  // the tracker declaration and its references in the generated bundle.
-  const sharedNames = new Set();
-  for (const source of [...inlinedModules, ...themeSrc]) {
-    for (const declaration of source.matchAll(
-      /^\s*(?:export\s+)?(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/gm
+    const exportedDeclarations = [];
+    for (const match of bodyOnly.matchAll(
+      /^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm
     )) {
-      sharedNames.add(declaration[1]);
+      exportedDeclarations.push(match[1]);
+    }
+    bodyOnly = bodyOnly
+      .replace(/^export\s+(?=(?:async\s+)?(?:function|const|let|var|class)\b)/gm, '')
+      .replace(/^export\s+default\s+/gm, '');
+
+    const exportsMap = new Map();
+    for (const name of exportedDeclarations) exportsMap.set(name, name);
+    for (const list of exportLists) {
+      for (const part of list.split(',')) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const [local, exported] = trimmed.split(/\s+as\s+/).map((value) => value.trim());
+        exportsMap.set(exported || local, local);
+      }
+    }
+    entry.exports = [...exportsMap].map(([exported, local]) => ({ exported, local }));
+    entry.declarations = [
+      ...new Set([
+        ...exportedDeclarations,
+        ...bodyOnly
+          .split('\n')
+          .map((line) =>
+            line.match(/^(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/)
+          )
+          .filter(Boolean)
+          .map((match) => match[1])
+      ])
+    ];
+    entry.returnFields = [
+      ...new Set([
+        ...entry.exports.map((e) =>
+          e.exported === e.local ? e.exported : `${e.exported}: ${e.local}`
+        ),
+        ...entry.declarations.filter((name) => !exportsMap.has(name))
+      ])
+    ];
+
+    const header = [];
+    for (const imp of imports) {
+      const parsed = parseImportClause(imp.clause);
+      if (imp.spec.startsWith('.')) {
+        const depPath = resolve(dirname(resolved), imp.spec);
+        const dep = loadModule(depPath);
+        if (parsed.namespace) {
+          header.push(`const ${parsed.namespace} = ${dep.varName};`);
+        } else {
+          const clause = destructureClause(parsed);
+          if (clause) header.push(`${clause}${dep.varName};`);
+        }
+      } else if (NODE_SHIMS[imp.spec]) {
+        const shim = NODE_SHIMS[imp.spec];
+        const clause = destructureClause(parsed);
+        if (clause) {
+          header.push(
+            `${clause}{ ${parsed.names
+              .map((n) => `${n.imported}: ${shim[n.imported] || 'undefined'}`)
+              .join(', ')} };`
+          );
+        }
+      }
+    }
+
+    const returnFields = entry.returnFields.join(', ');
+    const block = [
+      `// ===== ${relative(root, resolved)} =====`,
+      `const ${varName} = (() => {`,
+      ...header,
+      bodyOnly.replace(/\s+$/, ''),
+      `return { ${returnFields} };`,
+      '})();'
+    ].join('\n');
+    blocks.push(block);
+    return entry;
+  };
+
+  const topBindings = [];
+  const boundNames = new Set();
+  const addBinding = (destructure, varName) => {
+    if (!destructure) return;
+    const statement = `${destructure}${varName};`;
+    topBindings.push(statement);
+    const match = statement.match(/\{([\s\S]*?)\}/);
+    if (match) {
+      for (const part of match[1].split(',')) {
+        const pieces = part.trim().split(/\s+as\s+|:\s*/);
+        const local = pieces[pieces.length - 1] || '';
+        if (/^[A-Za-z_$][\w$]*$/.test(local)) boundNames.add(local);
+      }
+    }
+  };
+
+  // 1. Resolve shared imports from tracker.js (and their transitive imports)
+  const trackerBody = trackerSrc.replace(
+    /^import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]\s*;?[ \t]*$/gm,
+    (full, clause, spec) => {
+      if (!spec.startsWith('../../shared/')) return '';
+      const modulePath = resolve(dirname(trackerPath), spec);
+      if (!existsSync(modulePath)) {
+        console.warn(`  WARN  ${toolDir}  (shared module not found: ${spec})`);
+        return '';
+      }
+      const mod = loadModule(modulePath);
+      const parsed = parseImportClause(clause.trim());
+      if (parsed.namespace) {
+        topBindings.push(`const ${parsed.namespace} = ${mod.varName};`);
+        boundNames.add(parsed.namespace);
+      } else {
+        addBinding(destructureClause(parsed), mod.varName);
+      }
+      return '';
+    }
+  );
+
+  // Theme module is always available: app logic calls initTheme/theme helpers.
+  const themePath = join(root, 'shared', 'theme', 'index.mjs');
+  if (existsSync(themePath)) {
+    const theme = loadModule(themePath);
+    const names = theme.exports
+      .map((e) => (e.exported === e.local ? e.exported : `${e.exported}: ${e.local}`))
+      .join(', ');
+    addBinding(`const { ${names} } = `, theme.varName);
+  }
+
+  // 2. Extract app logic from the existing bundle
+  const markerMatch = currentApp.match(
+    /^\/\/ ===== (?:Theme init|App logic|src\/app\.js) =====\s*$/m
+  );
+  let appLogic = markerMatch ? currentApp.slice(markerMatch.index) : currentApp;
+
+  // Some app logic reads definitions that shared modules keep module-private
+  // (for example table rows built from CLAIM_TYPES). Expose those names too,
+  // exactly like the old flat inliner did.
+  const scanText = `${trackerBody}\n${appLogic}`;
+  for (const entry of modules.values()) {
+    for (const name of entry.declarations || []) {
+      if (boundNames.has(name)) continue;
+      if (!new RegExp(`\\b${name}\\b`).test(scanText)) continue;
+      const exported = entry.exports.find((e) => e.local === name);
+      const prop = exported ? exported.exported : name;
+      addBinding(`const { ${prop === name ? name : `${prop}: ${name}`} } = `, entry.varName);
     }
   }
-  const removeDuplicateDeclarations = (source) => {
-    for (const name of sharedNames) {
+
+  // Trackers sometimes define a local helper with the same name as an imported
+  // binding; prefer the shared implementation and drop the local duplicate.
+  const removeDuplicateDeclarations = (source, names) => {
+    for (const name of names) {
       const functionPattern = new RegExp(
         `^function\\s+${name}\\b[^\\n]*\\{[\\s\\S]*?^\\}\\s*`,
         'm'
@@ -147,18 +308,22 @@ function bundleApp(toolDir) {
     }
     return source;
   };
-  trackerHelpers = removeDuplicateDeclarations(trackerHelpers);
-  appLogic = removeDuplicateDeclarations(appLogic);
+  const trackerHelpers = removeDuplicateDeclarations(trackerBody, boundNames);
+  appLogic = removeDuplicateDeclarations(appLogic, boundNames);
+
+  // 3. Build the banner and assemble
+  const banner =
+    `// ${toolDir}/src/app.js — generated bundle (all shared modules inlined)\n` +
+    `// Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs ${toolDir}\n\n`;
 
   const bundled =
     banner +
-    inlinedModules.join('\n\n') +
+    blocks.join('\n\n') +
     '\n\n' +
-    (themeSrc.length > 0 ? themeSrc.join('\n\n') + '\n\n' : '') +
+    (topBindings.length ? `// ===== shared imports =====\n${topBindings.join('\n')}\n\n` : '') +
     `// ===== src/tracker.js (imports resolved) =====\n${trackerHelpers}\n\n` +
     appLogic;
 
-  // Prettier and CI should see the same single final newline as generated.
   const normalizedBundle = `${bundled.trimEnd()}\n`;
 
   return { bundled: normalizedBundle, existingPath: appPath };

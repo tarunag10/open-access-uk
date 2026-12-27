@@ -123,10 +123,11 @@ test('the generated bank-holiday data covers every jurisdiction up to next year'
     readFileSync(new URL('../../data/generated/bank-holidays.json', import.meta.url), 'utf8')
   );
   assert.match(data.meta.retrieved_at, /^\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(
-    data.records.map((record) => record.jurisdiction).sort(),
-    ['england-and-wales', 'northern-ireland', 'scotland']
-  );
+  assert.deepEqual(data.records.map((record) => record.jurisdiction).sort(), [
+    'england-and-wales',
+    'northern-ireland',
+    'scotland'
+  ]);
 
   const currentYear = new Date().getUTCFullYear();
   const requiredYears = [currentYear, currentYear + 1];

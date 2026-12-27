@@ -1,0 +1,117 @@
+{
+  "deadlines": [
+    {
+      "name": "FOI response 20 working days skips spring bank holiday",
+      "rule": {
+        "id": "foi-response",
+        "name": "FOI response",
+        "days": 20,
+        "day_type": "working",
+        "explanation": "20 working days"
+      },
+      "start": "2026-05-01",
+      "jurisdiction": "england",
+      "expect": { "targetDate": "2026-06-02" }
+    },
+    {
+      "name": "SAR one month clamps on short month",
+      "rule": {
+        "id": "sar-response",
+        "name": "SAR response",
+        "months": 1,
+        "day_type": "calendar",
+        "explanation": "One month"
+      },
+      "start": "2026-01-31",
+      "jurisdiction": "uk",
+      "expect": { "targetDate": "2026-02-28" }
+    },
+    {
+      "name": "Rail Ombudsman 40 working days",
+      "rule": {
+        "id": "rail-ombudsman-provider-window",
+        "name": "Rail provider complaint",
+        "days": 40,
+        "day_type": "working",
+        "explanation": "40 working days"
+      },
+      "start": "2026-06-01",
+      "jurisdiction": "england",
+      "expect": { "targetDate": "2026-07-27" }
+    }
+  ],
+  "fees": [
+    {
+      "name": "County court money claim £1,200",
+      "category": "county-court",
+      "type": "money",
+      "amount": 1200,
+      "hearing": false,
+      "expect": { "fee": 80, "total": 80 }
+    },
+    {
+      "name": "County court money claim £15,000 is 5%",
+      "category": "county-court",
+      "type": "money",
+      "amount": 15000,
+      "hearing": false,
+      "expect": { "fee": 750, "total": 750 }
+    },
+    {
+      "name": "Small claims hearing £1,200",
+      "category": "county-court",
+      "type": "small-hearing",
+      "amount": 1200,
+      "hearing": false,
+      "expect": { "fee": 123, "total": 123 }
+    },
+    {
+      "name": "Property tribunal service charge with hearing",
+      "category": "property-tribunal",
+      "type": "service-charge",
+      "amount": 0,
+      "hearing": true,
+      "expect": { "fee": 114, "hearing": 227, "total": 341 }
+    }
+  ],
+  "repairs": [
+    {
+      "name": "Urgent repair deadline skips weekend",
+      "category": "urgent",
+      "reportedDate": "2026-06-01",
+      "expect": "2026-06-08"
+    },
+    {
+      "name": "Routine repair deadline is 20 working days",
+      "category": "routine",
+      "reportedDate": "2026-06-01",
+      "expect": "2026-06-29"
+    }
+  ],
+  "employment": [
+    {
+      "name": "ACAS deadline three months less one day before Oct 2026 transition",
+      "dismissalDate": "2026-05-15",
+      "expect": { "targetDate": "2026-08-14", "months": 3 }
+    },
+    {
+      "name": "ACAS deadline six months from 1 Oct 2026",
+      "dismissalDate": "2026-10-15",
+      "expect": { "targetDate": "2027-04-14", "months": 6 }
+    },
+    {
+      "name": "ET1 deadline 42 days after ACAS certificate",
+      "acasCertDate": "2026-06-01",
+      "expect": "2026-07-13"
+    }
+  ],
+  "eviction": [
+    {
+      "name": "Section 21 served after abolition is invalid",
+      "noticeServedDate": "2026-08-01",
+      "possessionDate": "2026-10-01",
+      "prescribedForm": true,
+      "expect": { "valid": false, "transitionStatus": "invalid" }
+    }
+  ]
+}

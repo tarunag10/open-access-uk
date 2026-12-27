@@ -6,6 +6,7 @@
  */
 
 import { calculateDeadline } from '../../../shared/deadlines/index.mjs';
+import { getGroundsOfSection8 } from '../../../shared/eviction/index.mjs';
 import {
   getOmbudsmanDetails,
   findOmbudsmanForIssue
@@ -197,33 +198,15 @@ export async function callTool(name, args = {}) {
     }
 
     case 'list_deadline_rules': {
-      // Basic rules that can be listed statically
-      const rules = [
-        {
-          id: 'foi-response',
-          name: 'FOI response',
-          description: '20 working days for FOI requests (England and Wales)'
-        },
-        {
-          id: 'sar-response',
-          name: 'SAR response',
-          description: '1 month for subject access requests (UK)'
-        },
-        {
-          id: 'financial-ombudsman-firm-response',
-          name: 'Financial firm complaint',
-          description: '8 weeks before FOS route available'
-        },
-        {
-          id: 'rail-ombudsman-provider-window',
-          name: 'Rail provider complaint',
-          description: '40 working days before Rail Ombudsman route'
-        }
-      ];
-      const filtered = args.topic
+      const rules = Object.values(RULES).map((rule) => ({
+        id: rule.id,
+        name: rule.name,
+        description: rule.explanation
+      }));
+      const topic = args.topic ? String(args.topic).toLowerCase() : '';
+      const filtered = topic
         ? rules.filter(
-            (r) =>
-              r.id.includes(args.topic) || r.name.toLowerCase().includes(args.topic.toLowerCase())
+            (r) => r.id.toLowerCase().includes(topic) || r.name.toLowerCase().includes(topic)
           )
         : rules;
       return {
@@ -284,6 +267,13 @@ export async function callTool(name, args = {}) {
           ]
         };
       }
+      const rraGrounds = getGroundsOfSection8().filter((g) => g.id.startsWith('rra-ground-'));
+      const groundLines = getGroundsOfSection8().map(
+        (g) =>
+          `- **${g.id}** (${g.type}) — ${
+            g.noticeDays === 0 ? 'immediate' : `${g.noticeDays} days`
+          } notice. ${g.requirement}`
+      );
       return {
         content: [
           {
@@ -291,17 +281,8 @@ export async function callTool(name, args = {}) {
             text: [
               '**RRA 2025 Possession Grounds (England, from 1 May 2026)**',
               '',
-              '**Mandatory grounds:**',
-              '- **Landlord intends to sell** — 2 months notice. Cannot use if owned <12 months.',
-              '- **Landlord or family move in** — 2 months notice. Parent, child, sibling, grandparent.',
-              '- **Serious rent arrears (3+ months)** — 14 days notice. Replaces pre-RRA 2-month threshold.',
-              '- **Repeated rent arrears** — 14 days notice. 2+ arrears notices in prior 12 months.',
-              '',
-              '**Discretionary grounds:**',
-              '- **Some rent arrears** (Ground 10) — 14 days',
-              '- **Persistent late payment** (Ground 11) — 14 days',
-              '- **Breach of tenancy** (Ground 12) — 14 days',
-              '- **Nuisance/ASB** (Ground 14) — immediate',
+              `**RRA-introduced grounds (${rraGrounds.length}):**`,
+              ...groundLines,
               '',
               "_Information tool. Verify grounds against Renters' Rights Act 2025._"
             ].join('\n')

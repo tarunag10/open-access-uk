@@ -15,7 +15,10 @@ const dates = {
 };
 
 test('schedule covers all nine English regions', () => {
-  assert.deepEqual(PRS_DATABASE_REGIONS.map(([name]) => name), Object.keys(dates));
+  assert.deepEqual(
+    PRS_DATABASE_REGIONS.map(([name]) => name),
+    Object.keys(dates)
+  );
 });
 
 for (const [region, [opens, dutyStarts]] of Object.entries(dates)) {

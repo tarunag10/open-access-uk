@@ -86,11 +86,23 @@ function getExclusionDeadlines(exclusionType) {
   };
 }
 
+function addMonthsUTC(base, months) {
+  const date = base instanceof Date ? base : new Date(base);
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  const target = new Date(Date.UTC(year, month + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(day, lastDay)));
+}
+
 function getSENDTribunalDeadline(mediationCertificateDate) {
   const months = 2;
   const base = mediationCertificateDate || new Date();
-  const deadline = new Date(base);
-  deadline.setMonth(deadline.getMonth() + months);
+  const deadline = addMonthsUTC(base, months);
   return { months, deadline };
 }
 
