@@ -1,7 +1,8 @@
 // professional-complaints/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs professional-complaints
 
-// ===== ../../shared/professional-complaints/index.mjs =====
+// ===== shared/professional-complaints/index.mjs =====
+const __oa_mod_0 = (() => {
 const REGULATORS = [
   {
     id: 'GMC',
@@ -333,9 +334,11 @@ function parseProfessionalComplaints(value) {
     return [];
   }
 }
+return { getRegulators, getRegulatorDetails, generateComplaintText, getComplaintDeadlines, getFitnessToPractiseProcess, getComplaintCategories, serializeProfessionalComplaints, parseProfessionalComplaints, REGULATORS, FITNESS_TO_PRACTISE_PROCESSES, COMPLAINT_CATEGORIES };
+})();
 
-
-// ===== ../../shared/theme/index.mjs =====
+// ===== shared/theme/index.mjs =====
+const __oa_mod_1 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -350,8 +353,52 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { getRegulators, getRegulatorDetails, generateComplaintText, getComplaintDeadlines, getFitnessToPractiseProcess, getComplaintCategories, serializeProfessionalComplaints, parseProfessionalComplaints } = __oa_mod_0;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_1;
+const { REGULATORS } = __oa_mod_0;
 
 // ===== src/tracker.js (imports resolved) =====
+
 
 export {
   getRegulators,
@@ -424,6 +471,54 @@ function renderSummary(complaints) {
       return card;
     })
   );
+}
+
+function renderComplaints(complaints, container) {
+  container.replaceChildren();
+  if (complaints.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-state';
+    empty.textContent = 'No complaints yet. Add one using the form to start tracking.';
+    container.append(empty);
+    return;
+  }
+  const sorted = [...complaints].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  for (const complaint of sorted) {
+    const item = document.createElement('article');
+    item.className = 'complaint-item';
+    const regulator = getRegulatorDetails(complaint.__app_regulator);
+    const head = document.createElement('header');
+    const title = document.createElement('h3');
+    title.textContent = complaint.professionalName || 'Untitled complaint';
+    const status = document.createElement('span');
+    status.className = `status-pill regulator-${complaint.__app_regulator}`;
+    status.textContent = regulator ? regulator.profession : complaint.__app_regulator || 'Unknown regulator';
+    head.append(title, status);
+    const type = document.createElement('p');
+    type.className = 'meta';
+    type.textContent = `${complaint.complaintType || 'No category'} — ${
+      regulator ? regulator.name : complaint.__app_regulator
+    }`;
+    const desc = document.createElement('p');
+    desc.className = 'meta';
+    desc.textContent = complaint.descriptionOfConcern || 'No description';
+    const actions = document.createElement('div');
+    actions.className = 'item-actions';
+    const viewBtn = document.createElement('button');
+    viewBtn.type = 'button';
+    viewBtn.dataset.action = 'view';
+    viewBtn.dataset.id = complaint.id;
+    viewBtn.textContent = 'View';
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'secondary';
+    deleteBtn.dataset.action = 'delete';
+    deleteBtn.dataset.id = complaint.id;
+    deleteBtn.textContent = 'Delete';
+    actions.append(viewBtn, deleteBtn);
+    item.append(head, type, desc, actions);
+    container.append(item);
+  }
 }
 
 function renderList(complaints) {

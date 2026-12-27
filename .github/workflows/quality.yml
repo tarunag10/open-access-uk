@@ -20,5 +20,6 @@ jobs:
       - run: npm run validate:deadlines
       - run: npm run validate:shared
       - run: npm test
+      - run: npm run evals
       - run: npm run quality:static
       - run: npm run format:check

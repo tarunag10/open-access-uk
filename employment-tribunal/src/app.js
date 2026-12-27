@@ -1,7 +1,8 @@
 // employment-tribunal/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs employment-tribunal
 
-// ===== ../../shared/employment/index.mjs =====
+// ===== shared/employment/index.mjs =====
+const __oa_mod_0 = (() => {
 const CLAIM_TYPES = [
   {
     id: 'unfair-dismissal',
@@ -235,9 +236,11 @@ function parseEmployment(value) {
     return null;
   }
 }
+return { getClaimTypes, getACASDeadline, formatDateForDisplay, getCompletedServiceYears, getET1Deadline, getRemedyCalculator, generateET1Text, generateACASText, getChronologyTemplate, serializeEmployment, parseEmployment, CLAIM_TYPES, parseLocalDate, toLocalDateString, claimTypeName };
+})();
 
-
-// ===== ../../shared/theme/index.mjs =====
+// ===== shared/theme/index.mjs =====
+const __oa_mod_1 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -252,8 +255,52 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { getClaimTypes, getACASDeadline, getET1Deadline, formatDateForDisplay, getCompletedServiceYears, getRemedyCalculator, generateET1Text, generateACASText, getChronologyTemplate, serializeEmployment, parseEmployment } = __oa_mod_0;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_1;
+const { CLAIM_TYPES } = __oa_mod_0;
 
 // ===== src/tracker.js (imports resolved) =====
+
 
 function escapeHtml(str) {
   if (typeof document !== 'undefined') {

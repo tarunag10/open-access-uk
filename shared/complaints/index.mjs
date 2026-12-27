@@ -33,17 +33,18 @@ function generateId() {
 function addMonths(value, months) {
   const parts = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!parts) return null;
-  let [, y, m, d] = parts.map(Number);
-  m += months;
-  while (m > 12) {
-    m -= 12;
-    y += 1;
-  }
-  while (m < 1) {
-    m += 12;
-    y -= 1;
-  }
-  return [y, String(m).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  return [
+    target.getUTCFullYear(),
+    String(target.getUTCMonth() + 1).padStart(2, '0'),
+    String(Math.min(day, lastDay)).padStart(2, '0')
+  ].join('-');
 }
 
 const VALID_STAGES = NHS_STAGES.map((s) => s.id);
@@ -57,17 +58,12 @@ export function createComplaintRecord(data) {
     throw new Error(`Invalid stage "${stage}". Must be one of: ${VALID_STAGES.join(', ')}`);
   }
   return {
+    ...data,
     id: generateId(),
     createdAt: new Date().toISOString(),
-    status: 'open',
+    status: data.status || 'open',
     patientName: data.patientName,
-    stage,
-    sentDate: data.sentDate || '',
-    trustName: data.trustName || '',
-    reference: data.reference || '',
-    notes: data.notes || '',
-    responseDate: data.responseDate || '',
-    ...data
+    stage
   };
 }
 

@@ -92,7 +92,21 @@ export function getTribunalRoute(operatorId) {
   return operator.tribunalEligible === true;
 }
 
-export function checkNoticeValidity(data) {
+function isoDateValid(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (
+    date.getUTCFullYear() !== Number(match[1]) ||
+    date.getUTCMonth() !== Number(match[2]) - 1 ||
+    date.getUTCDate() !== Number(match[3])
+  ) {
+    return null;
+  }
+  return date;
+}
+
+export function checkNoticeValidity(data = {}) {
   const { noticeDate, pcnNumber } = data;
 
   const pcnPattern = /^PCN\d{6}$/;
@@ -100,11 +114,14 @@ export function checkNoticeValidity(data) {
     return { valid: false, reason: 'Invalid PCN format' };
   }
 
-  const notice = new Date(noticeDate);
+  const notice = isoDateValid(noticeDate);
+  if (!notice) {
+    return { valid: false, reason: 'Invalid notice date' };
+  }
   const now = new Date();
-  const sixMonthsAgo = new Date();
-  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-
+  const sixMonthsAgo = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 6, Math.min(now.getUTCDate(), 28))
+  );
   if (notice < sixMonthsAgo) {
     return { valid: false, reason: 'Notice date is older than 6 months' };
   }

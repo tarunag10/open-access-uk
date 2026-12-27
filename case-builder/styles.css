@@ -99,7 +99,7 @@
     color-scheme: dark;
     --paper: #1c1a17;
     --surface: #24211d;
-      --surface-sunken: #191713;
+    --surface-sunken: #191713;
     --line: #4a453d;
     --line-strong: #787266;
     --ink: #f6f4ee;
@@ -107,13 +107,13 @@
     --ink-faint: #bdb7ab;
     --accent: #e8997a;
     --accent-ink: #1c1a17;
-      --warn: #e0b150;
+    --warn: #e0b150;
     --warn-soft: #332a18;
     --danger: #f0857c;
     --danger-soft: #3a2320;
     --success: #5fd08a;
     --success-soft: #1d2f24;
-      --focus-ring: #8ec5ff;
+    --focus-ring: #8ec5ff;
   }
 }
 

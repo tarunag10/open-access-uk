@@ -99,16 +99,7 @@ ${parties ? `**Parties:**\n${parties}` : ''}
       (s) => `
     <section class="pack-section">
       <h2>${s.heading}</h2>
-      ${s.content
-        .split('\n')
-        .filter((l) => l.trim())
-        .map((l) => {
-          if (l.startsWith('|')) return `<table>${parseTableRow(l)}</table>`;
-          if (l.startsWith('- [')) return `<p>${l}</p>`;
-          if (l.startsWith('**')) return `<p>${renderInlineMarkdown(l)}</p>`;
-          return `<p>${renderInlineMarkdown(l)}</p>`;
-        })
-        .join('\n')}
+      ${renderSectionContent(s.content)}
     </section>
   `
     )
@@ -148,28 +139,58 @@ ${parties ? `**Parties:**\n${parties}` : ''}
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
+  if (str == null) return '';
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function renderInlineMarkdown(text) {
-  return text
+  return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`(.+?)`/g, '<code>$1</code>');
 }
 
-function parseTableRow(markdownRow) {
-  const cells = markdownRow
+function splitTableRow(markdownRow) {
+  return markdownRow
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
     .split('|')
-    .filter(Boolean)
-    .map((c) => c.trim());
-  if (cells.length === 0) return '';
-  const header = cells.map((c) => `<th>${escapeHtml(c)}</th>`).join('');
-  return `<thead>${header}</thead>`;
+    .map((cell) => cell.trim());
+}
+
+function renderSectionContent(content) {
+  const lines = content.split('\n').filter((line) => line.trim());
+  const html = [];
+  let tableRows = [];
+
+  const flushTable = () => {
+    if (tableRows.length === 0) return;
+    const [header, ...body] = tableRows;
+    const headRow = `<tr>${header.map((cell) => `<th>${cell}</th>`).join('')}</tr>`;
+    const bodyRows = body
+      .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`)
+      .join('');
+    html.push(`<table><thead>${headRow}</thead><tbody>${bodyRows}</tbody></table>`);
+    tableRows = [];
+  };
+
+  for (const line of lines) {
+    if (line.startsWith('|')) {
+      const cells = splitTableRow(line);
+      if (cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue;
+      tableRows.push(cells.map((cell) => renderInlineMarkdown(cell)));
+    } else {
+      flushTable();
+      html.push(`<p>${renderInlineMarkdown(line)}</p>`);
+    }
+  }
+  flushTable();
+  return html.join('\n');
 }
 
 /**

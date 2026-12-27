@@ -228,9 +228,13 @@ function initPrsDatabaseUI() {
       'reported-active': 'You reported active entries for the property and every landlord.',
       'check-compliance': 'A missing or inactive entry may breach the duty if it applies.'
     };
-    output.textContent = messages[result.status] +
-      ' Registration opens ' + formatDate.format(new Date(result.opens)) +
-      '. The regional duty starts ' + formatDate.format(new Date(result.dutyStarts)) + '.';
+    output.textContent =
+      messages[result.status] +
+      ' Registration opens ' +
+      formatDate.format(new Date(result.opens)) +
+      '. The regional duty starts ' +
+      formatDate.format(new Date(result.dutyStarts)) +
+      '.';
   });
 
   databaseForm.addEventListener('input', () => {

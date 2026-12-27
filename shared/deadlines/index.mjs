@@ -16,8 +16,22 @@ import {
   toLocalDateString
 } from './working-days.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = join(__dirname, '..', '..');
+// Resolved lazily so the same module runs in the browser bundle, where the
+// node imports above are stripped by scripts/bundle-tool.mjs.
+const root = (() => {
+  if (
+    typeof join !== 'function' ||
+    typeof dirname !== 'function' ||
+    typeof fileURLToPath !== 'function'
+  ) {
+    return '';
+  }
+  try {
+    return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  } catch {
+    return '';
+  }
+})();
 
 // Date parsing, formatting and holiday coverage are shared with the browser bundle.
 export { parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears };
@@ -27,16 +41,18 @@ export { parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears 
 // ---------------------------------------------------------------------------
 
 export function loadBankHolidays() {
-  const filePath = join(root, 'data', 'generated', 'bank-holidays.json');
-  if (existsSync(filePath)) {
+  if (root) {
     try {
-      const raw = readFileSync(filePath, 'utf8');
-      const data = JSON.parse(raw);
-      const result = {};
-      for (const record of data.records) {
-        result[record.jurisdiction] = new Set(record.dates);
+      const filePath = join(root, 'data', 'generated', 'bank-holidays.json');
+      if (existsSync(filePath)) {
+        const raw = readFileSync(filePath, 'utf8');
+        const data = JSON.parse(raw);
+        const result = {};
+        for (const record of data.records) {
+          result[record.jurisdiction] = new Set(record.dates);
+        }
+        return result;
       }
-      return result;
     } catch {
       // fall through to fallback
     }
@@ -81,7 +97,15 @@ export function loadBankHolidays() {
     '2028-05-29',
     '2028-08-28',
     '2028-12-25',
-    '2028-12-26'
+    '2028-12-26',
+    '2029-01-01',
+    '2029-03-30',
+    '2029-04-02',
+    '2029-05-07',
+    '2029-05-28',
+    '2029-08-27',
+    '2029-12-25',
+    '2029-12-26'
   ]);
   return {
     'england-and-wales': staticEW,
@@ -276,6 +300,12 @@ export function buildICS(title, dateStr, description = '') {
   const safeDesc =
     (description || 'Open Access UK deadline') +
     ' (Generated locally. Nothing was sent to a server.)';
+  const escapeText = (value) =>
+    String(value)
+      .replace(/\\/g, '\\\\')
+      .replace(/\r\n|\r|\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -283,8 +313,8 @@ export function buildICS(title, dateStr, description = '') {
     'BEGIN:VEVENT',
     `UID:${dt}-${slug(safeTitle)}@open-access-uk`,
     `DTSTART;VALUE=DATE:${dt}`,
-    `SUMMARY:${safeTitle}`,
-    `DESCRIPTION:${safeDesc.replace(/\n/g, '\\n')}`,
+    `SUMMARY:${escapeText(safeTitle)}`,
+    `DESCRIPTION:${escapeText(safeDesc)}`,
     'END:VEVENT',
     'END:VCALENDAR'
   ].join('\r\n');

@@ -1,7 +1,8 @@
 // send-helper/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs send-helper
 
-// ===== ../../shared/send-appeals/index.mjs =====
+// ===== shared/send-appeals/index.mjs =====
+const __oa_mod_0 = (() => {
 const APPEAL_TYPES = [
   {
     id: 'exclusion-review',
@@ -90,11 +91,23 @@ function getExclusionDeadlines(exclusionType) {
   };
 }
 
+function addMonthsUTC(base, months) {
+  const date = base instanceof Date ? base : new Date(base);
+  if (Number.isNaN(date.getTime())) return null;
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  const target = new Date(Date.UTC(year, month + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  return new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(day, lastDay)));
+}
+
 function getSENDTribunalDeadline(mediationCertificateDate) {
   const months = 2;
   const base = mediationCertificateDate || new Date();
-  const deadline = new Date(base);
-  deadline.setMonth(deadline.getMonth() + months);
+  const deadline = addMonthsUTC(base, months);
   return { months, deadline };
 }
 
@@ -155,10 +168,11 @@ function parseSEND(value) {
     return null;
   }
 }
+return { getAppealTypes, getExclusionDeadlines, getSENDTribunalDeadline, generateExclusionReviewText, generateSENDTribunalText, getSENDTribunalStages, getEvidenceChecklist, serializeSEND, parseSEND, APPEAL_TYPES, SEND_TRIBUNAL_STAGES, EVIDENCE_CHECKLISTS, addMonthsUTC };
+})();
 
-
-
-// ===== ../../shared/theme/index.mjs =====
+// ===== shared/theme/index.mjs =====
+const __oa_mod_1 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -173,10 +187,54 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { getAppealTypes, getExclusionDeadlines, getSENDTribunalDeadline, generateExclusionReviewText, generateSENDTribunalText, getEvidenceChecklist, serializeSEND, parseSEND } = __oa_mod_0;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_1;
+const { APPEAL_TYPES } = __oa_mod_0;
 
 // ===== src/tracker.js (imports resolved) =====
 // SEND Helper - core logic
 // Tracks SEND appeals with deadline calculation, letter generation, and evidence checklists.
+
 
 
 export {

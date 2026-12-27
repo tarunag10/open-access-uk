@@ -173,7 +173,7 @@ test('aggregateBatchResponses returns response statuses', () => {
     ],
     sentDate: '2026-12-01'
   });
-  const result = aggregateBatchResponses(batch);
+  const result = aggregateBatchResponses(batch, '2026-12-02');
   assert.ok(Array.isArray(result));
   assert.equal(result.length, 2);
   assert.equal(result[0].status, 'pending');
@@ -187,7 +187,7 @@ test('aggregateBatchResponses marks overdue past deadline', () => {
     authorities: [{ name: 'A', type: 'council' }],
     sentDate: '2026-01-01'
   });
-  const result = aggregateBatchResponses(batch);
+  const result = aggregateBatchResponses(batch, '2026-02-10');
   assert.equal(result[0].status, 'overdue');
 });
 

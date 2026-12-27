@@ -18,7 +18,12 @@ const contentTypes = {
 };
 
 function resolveRequestPath(urlPath) {
-  const decodedPath = decodeURIComponent(urlPath.split('?')[0] || '/');
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent((urlPath || '/').split('?')[0] || '/');
+  } catch {
+    return null;
+  }
   const relativePath = normalize(decodedPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const absolutePath = resolve(join(root, relativePath));
 
@@ -47,5 +52,7 @@ const server = createServer((request, response) => {
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`Open Access UK static server ready on http://127.0.0.1:${port}`);
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address ? address.port : port;
+  console.log(`Open Access UK static server ready on http://127.0.0.1:${actualPort}`);
 });
