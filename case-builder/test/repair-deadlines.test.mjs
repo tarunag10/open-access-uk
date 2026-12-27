@@ -42,9 +42,9 @@ test('the inlined holiday data matches the generated GOV.UK file', () => {
     new URL('../src/bank-holidays.generated.js', import.meta.url),
     'utf8'
   );
-  const match = module.match(/new Set\((\[.*\])\)/);
+  const match = module.match(/new Set\((\[.*\])\)/s);
   assert.ok(match, 'the generated module must hold a Set of dates');
-  assert.deepEqual(JSON.parse(match[1]), dates);
+  assert.deepEqual(JSON.parse(match[1].replace(/'/g, '"')), dates);
   // The committed bundle inlines its own copy, so it must agree too.
   const bundle = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   assert.ok(
