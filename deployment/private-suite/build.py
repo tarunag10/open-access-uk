@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BASE = 18740
 HOST = "127.0.0.1"
-PIN = "08b2c85eb64b1e99b295ec6fec91588eb6edb22d"
+PIN = "8fbba901f08db85b3e495943a1027beaab738eb5"
 
 def run(args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
