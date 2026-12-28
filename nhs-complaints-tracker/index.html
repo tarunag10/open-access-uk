@@ -43,7 +43,7 @@
         </div>
         <div class="product-panel" aria-label="NHS complaints tracker preview">
           <div class="mini-window">
-            <span>25 working day response</span>
+            <span>Record agreed response dates</span>
             <strong>PALS · Formal · PHSO escalation</strong>
             <i></i><i></i><i></i>
             <b>Track every stage of the NHS complaints process</b>
@@ -80,6 +80,24 @@
           <label for="sentDate">Date sent</label>
           <input id="sentDate" name="sentDate" type="date" />
 
+          <p>
+            For formal NHS complaints in England, enter confirmed dates. Date sent is not
+            necessarily the date received.
+          </p>
+          <label for="receiptDate">Formal complaint received by organisation (if known)</label>
+          <input id="receiptDate" name="receiptDate" type="date" />
+          <label for="responseTarget">Agreed or notified response date (optional)</label>
+          <input id="responseTarget" name="responseTarget" type="date" />
+          <label for="extensionDate">Longer relevant period end, if agreed (optional)</label>
+          <input id="extensionDate" name="extensionDate" type="date" />
+          <label for="extensionAgreedOn">Date longer period was agreed (optional)</label>
+          <input id="extensionAgreedOn" name="extensionAgreedOn" type="date" />
+          <label for="reminderDate"
+            >Personal follow-up reminder (optional, not a legal deadline)</label
+          >
+          <input id="reminderDate" name="reminderDate" type="date" />
+          <label for="finalResponseDate">Final response received (optional)</label>
+          <input id="finalResponseDate" name="finalResponseDate" type="date" />
           <label for="reference">Reference number</label>
           <input id="reference" name="reference" placeholder="e.g. PALS-2026-001234" />
 
@@ -139,22 +157,24 @@
           <article class="card">
             <h3>PALS first</h3>
             <p>
-              Most hospitals have a Patient Advice and Liaison Service (PALS). PALS can usually
-              resolve concerns informally within 25 working days.
+              Most hospitals have a Patient Advice and Liaison Service (PALS). PALS can usually help
+              resolve concerns informally. There is no general fixed PALS response period.
             </p>
           </article>
           <article class="card">
             <h3>Formal complaint</h3>
             <p>
-              If PALS cannot resolve your concern, you can make a formal written complaint to the
-              trust. They must acknowledge within 3 working days and respond within 25 working days.
+              You can make a formal complaint without first contacting PALS, to the provider or
+              commissioner. Formal complaints are generally acknowledged within 3 working days after
+              receipt; the likely response period is discussed or notified.
             </p>
           </article>
           <article class="card">
             <h3>PHSO escalation</h3>
             <p>
-              If you are not satisfied with the trust's response, you can complain to the
-              Parliamentary and Health Service Ombudsman within 12 months.
+              After the local process, you can contact the ombudsman if dissatisfied. Contact it
+              sooner if a promised response is late or you are running out of time. Its usual
+              12-month limit runs from awareness of the problem, and exceptions may apply.
             </p>
           </article>
           <article class="card warning">

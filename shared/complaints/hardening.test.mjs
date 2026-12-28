@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { getDeadlineForStage, createComplaintRecord } from './index.mjs';
 
 test('deadline month arithmetic clamps leap days instead of inventing dates', () => {
-  const result = getDeadlineForStage('phso', '2028-02-29');
-  assert.equal(result.deadlineDate, '2029-02-28');
+  const result = getDeadlineForStage('formal', '2028-08-31');
+  assert.equal(result.sixMonthReviewDate, '2029-02-28');
 });
 
 test('createComplaintRecord does not let caller data overwrite generated identity/status', () => {

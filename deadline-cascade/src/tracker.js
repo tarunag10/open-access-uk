@@ -6,7 +6,10 @@ import {
   exportCascadeICS,
   formatCascadeTimeline,
   serializeCascade,
-  parseCascade
+  parseCascade,
+  migrateCascadeRecord,
+  getEventFields,
+  getNextPendingDate
 } from '../../shared/cascade/index.mjs';
 
 export {
@@ -17,5 +20,8 @@ export {
   exportCascadeICS,
   formatCascadeTimeline,
   serializeCascade,
-  parseCascade
+  parseCascade,
+  migrateCascadeRecord,
+  getEventFields,
+  getNextPendingDate
 };

@@ -72,21 +72,14 @@ test('first step has same date as start date', () => {
   assert.equal(cascade[0].deadline, '2026-01-06');
 });
 
-test('working days offset adds working days correctly', () => {
-  const cascade = buildCascade('foi-complaint', '2026-01-06');
-  const step1 = cascade[1];
-  assert.equal(step1.deadline, '2026-02-03');
+test('later stages are not predicted from the first event', () => {
+  assert.equal(buildCascade('foi-complaint', '2026-01-06').length, 1);
+  assert.equal(buildCascade('housing-repair', '2026-01-06').length, 1);
 });
 
-test('non-working days offset adds calendar days correctly', () => {
-  const cascade = buildCascade('housing-repair', '2026-01-06');
-  const step1 = cascade[1];
-  assert.equal(step1.deadline, '2026-01-07');
-});
-
-test('getStepStatus returns completed when date equals deadline', () => {
+test('getStepStatus returns due when date equals deadline', () => {
   const step = { deadline: '2026-01-01' };
-  assert.equal(getStepStatus(step, '2026-01-01'), 'completed');
+  assert.equal(getStepStatus(step, '2026-01-01'), 'due');
 });
 
 test('getStepStatus returns current when date is before deadline', () => {
@@ -105,16 +98,16 @@ test('calculateCascadeProgress returns 0 for empty cascade', () => {
 
 test('calculateCascadeProgress returns 100 when all steps completed', () => {
   const cascade = [
-    { deadline: '2026-01-01' },
-    { deadline: '2026-01-02' },
-    { deadline: '2026-01-03' }
+    { deadline: '2026-01-01', done: true },
+    { deadline: '2026-01-02', done: true },
+    { deadline: '2026-01-03', done: true }
   ];
   assert.equal(calculateCascadeProgress(cascade, '2026-01-05'), 100);
 });
 
 test('calculateCascadeProgress returns partial percentage', () => {
   const cascade = [
-    { deadline: '2026-01-01' },
+    { deadline: '2026-01-01', done: true },
     { deadline: '2026-01-10' },
     { deadline: '2026-01-20' }
   ];
@@ -164,23 +157,8 @@ test('parseCascade returns null for null input', () => {
   assert.equal(parseCascade(null), null);
 });
 
-test('nhs-complaint template has 6 steps', () => {
-  const cascade = buildCascade('nhs-complaint', '2026-06-01');
-  assert.equal(cascade.length, 6);
-  assert.equal(cascade[0].name, 'PALS Contact');
-  assert.equal(cascade[5].name, 'PHSO Complaint');
-});
-
-test('benefits-appeal template has 5 steps', () => {
-  const cascade = buildCascade('benefits-appeal', '2026-06-01');
-  assert.equal(cascade.length, 5);
-  assert.equal(cascade[0].name, 'Decision Received');
-  assert.equal(cascade[4].name, 'Tribunal Hearing');
-});
-
-test('housing-repair template has 7 steps', () => {
-  const cascade = buildCascade('housing-repair', '2026-06-01');
-  assert.equal(cascade.length, 7);
-  assert.equal(cascade[0].name, 'Repair Reported');
-  assert.equal(cascade[6].name, 'Housing Ombudsman');
+test('complaint templates do not invent later-stage dates', () => {
+  for (const id of ['nhs-complaint', 'benefits-appeal', 'housing-repair']) {
+    assert.equal(buildCascade(id, '2026-06-01').length, 1);
+  }
 });

@@ -20,8 +20,7 @@
     "name": "Deadline Cascade Visualizer",
     "category": "Deadlines",
     "risk": "medium",
-    "storage": "cascades",
-    "repair": true
+    "storage": "cascades"
   },
   {
     "id": "uc-sanctions",
@@ -51,8 +50,7 @@
     "name": "NHS Complaints Tracker",
     "category": "Complaints",
     "risk": "high",
-    "storage": "complaints",
-    "repair": true
+    "storage": "complaints"
   },
   {
     "id": "professional-complaints",

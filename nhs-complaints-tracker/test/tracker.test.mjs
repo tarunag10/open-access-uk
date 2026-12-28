@@ -45,27 +45,9 @@ test('getDeadlineForStage returns null when no sent date', () => {
   assert.equal(getDeadlineForStage('pals', null), null);
 });
 
-test('getDeadlineForStage returns deadline info for PALS', () => {
-  const result = getDeadlineForStage('pals', '2026-06-01');
-  assert.ok(result);
-  assert.equal(result.stageId, 'pals');
-  assert.equal(result.sentDate, '2026-06-01');
-  assert.ok(result.acknowledgementDate);
-  assert.ok(result.responseDate);
-  assert.equal(result.acknowledgementDays, 3);
-  assert.equal(result.responseWorkingDays, 25);
-});
-
-test('getDeadlineForStage returns deadline info for PHSO', () => {
-  const result = getDeadlineForStage('phso', '2026-06-01');
-  assert.ok(result);
-  assert.equal(result.stageId, 'phso');
-  assert.ok(result.deadlineDate);
-  assert.equal(result.deadlineMonths, 12);
-});
-
-test('getDeadlineForStage returns null for unknown stage', () => {
-  assert.equal(getDeadlineForStage('unknown', '2026-06-01'), null);
+test('PALS and ombudsman do not invent response or referral deadlines', () => {
+  assert.equal(getDeadlineForStage('pals', '2026-06-01').acknowledgementDate, undefined);
+  assert.equal(getDeadlineForStage('phso', '2026-06-01').deadlineDate, undefined);
 });
 
 test('createComplaintRecord produces valid complaint with defaults', () => {
@@ -131,14 +113,14 @@ test('calculateDaysRemaining returns null when no sent date', () => {
 
 test('calculateDaysRemaining returns positive number for recent date', () => {
   const today = new Date('2026-06-15');
-  const days = calculateDaysRemaining('2026-06-10', 'pals', today);
+  const days = calculateDaysRemaining('2026-06-10', 'formal', today, '2026-06-30');
   assert.ok(days !== null);
   assert.ok(days > 0, `expected positive days, got ${days}`);
 });
 
 test('calculateDaysRemaining returns negative for overdue complaint', () => {
   const today = new Date('2026-06-15');
-  const days = calculateDaysRemaining('2026-01-01', 'pals', today);
+  const days = calculateDaysRemaining('2026-01-01', 'formal', today, '2026-06-01');
   assert.ok(days < 0, `expected negative days, got ${days}`);
 });
 
@@ -188,4 +170,15 @@ test('renderTimeline returns ordered list HTML', () => {
   assert.match(html, /PALS/);
   assert.match(html, /Formal Complaint/);
   assert.match(html, /PHSO/);
+});
+
+test('complaint cards escape untrusted data in text and attributes', () => {
+  const html = renderComplaintCard({
+    id: 'x" onmouseover="evil()',
+    stage: '<img src=x>',
+    sentDate: '<img src=x>',
+    trustName: 'test'
+  });
+  assert.doesNotMatch(html, /<img src=x>/);
+  assert.match(html, /x&quot; onmouseover=&quot;evil\(\)/);
 });

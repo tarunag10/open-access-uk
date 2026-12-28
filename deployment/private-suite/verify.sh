@@ -41,5 +41,6 @@ for i in {1..50}; do
 done
 grep -q 'private launcher' "$work/server.log"
 python3 "$suite/smoke.py" --release "$work/release" --report "$work/smoke.json" --axe "$AXE"
+python3 "$suite/tests/nhs_browser.py"
 python3 "$suite/link_check.py" --release "$work/release" --browser-report "$work/smoke.json" --report "$work/links.json"
 echo "Private suite verification passed (no deployment)."

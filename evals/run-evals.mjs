@@ -11,6 +11,7 @@ import { calculateSelection } from '../shared/fees-calculator/index.mjs';
 import { getRepairDeadline } from '../shared/repairs/index.mjs';
 import { getACASDeadline, getET1Deadline } from '../shared/employment/index.mjs';
 import { validateSection21 } from '../shared/eviction/index.mjs';
+import { getDeadlineForStage } from '../shared/complaints/index.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cases = JSON.parse(readFileSync(join(here, 'cases.json'), 'utf8'));
@@ -68,6 +69,16 @@ for (const c of cases.eviction) {
     prescribedForm: c.prescribedForm
   });
   check(c.name, result, c.expect);
+}
+
+const nhsCases = JSON.parse(
+  readFileSync(join(here, '../tests/fixtures/nhs-complaint-cases.json'), 'utf8')
+);
+for (const c of nhsCases) {
+  const result = getDeadlineForStage('formal', c.receipt);
+  check(`${c.name}: acknowledgement`, result?.acknowledgementDate, c.acknowledgement);
+  check(`${c.name}: delay trigger`, result?.sixMonthReviewDate, c.review);
+  check(`${c.name}: no invented response deadline`, result?.responseDate ?? null, null);
 }
 
 console.log(`evals: ${passed} passed, ${failed} failed`);
