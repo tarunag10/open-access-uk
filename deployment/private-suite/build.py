@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 BASE = 18740
 HOST = "127.0.0.1"
-PIN = "8fbba901f08db85b3e495943a1027beaab738eb5"
+PIN = "b1c6756cd088e11e206bb1af1a059585f6cba1aa"
 
 def run(args, cwd):
     subprocess.run(args, cwd=cwd, check=True)
@@ -133,7 +133,7 @@ def build(source, dest):
             content,n=re.subn(r"(<main\b[^>]*>)",lambda m:m.group(1)+"\n"+notice,content,count=1)
             if n!=1: raise ValueError("missing main")
             if tool in ("nhs-complaints-tracker","deadline-cascade"):
-                content=content.replace("Legal guidance, calculated dates and generated documents require independent validation before use.","Legal guidance, calculated dates and generated documents require independent validation before use. NHS response dates in this tool are illustrative targets, not general statutory response deadlines.")
+                content=content.replace("Legal guidance, calculated dates and generated documents require independent validation before use.","Legal guidance, calculated dates and generated documents require independent validation before use. Formal NHS response targets must be confirmed for each complaint; there is no general fixed response period.")
             for dead,current in {
                 'https://www.gov.uk/eviction':'https://www.gov.uk/private-renting-evictions/rules-your-landlord-must-follow',
                 'https://www.nhs.uk/using-the-nhs/about-the-nhs/how-to-make-a-complaint/':'https://www.england.nhs.uk/contact-us/feedback-and-complaints/complaint/',
