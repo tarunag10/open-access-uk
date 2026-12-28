@@ -1,6 +1,6 @@
 # Open Access UK private static distribution
 
-This is an additive, locally reviewed deployment implementation for the 12 source-only links in PR #18. Source revision: `08b2c85eb64b1e99b295ec6fec91588eb6edb22d`. The private build applies reviewed repairs at distribution time without changing the public app directories. No deployment, DNS, public listeners, VPS or Tailscale changes are performed by this code.
+This is an additive, locally reviewed deployment implementation for the 12 source-only links in PR #18. Source revision: `8fbba901f08db85b3e495943a1027beaab738eb5` (PR #15). Compared against the original PR #18 source revision `08b2c85eb64b1e99b295ec6fec91588eb6edb22d`, the only private-suite input change is the reviewed formatting-only closing `</pre>` tag in `uc-sanctions/index.html`; its complete HTML parser event stream is unchanged. The additional formatting-only `maintainer-helper` change is outside the private-suite source paths. The full source commit pin and clean-input guard remain mandatory. The private build applies reviewed repairs at distribution time without changing the public app directories. No deployment, DNS, public listeners, VPS or Tailscale changes are performed by this code.
 
 ## Run on your Mac first (no service, no network installation)
 
