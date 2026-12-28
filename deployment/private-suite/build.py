@@ -151,7 +151,10 @@ def build(source, dest):
             # The shared light accent on accent-soft is only 4.29:1. Darken the
             # foreground for light mode, including before JS chooses an explicit theme.
             contrast = ":root,[data-theme='light']{--accent:#a43509}\n@media(prefers-color-scheme:dark){:root:not([data-theme]){--accent:#e8997a}}\n[data-theme='dark']{--accent:#e8997a}\n"
-            (out/"private.css").write_text(contrast+(".gtm-strip span{background:#28534a;color:#fff}\n" if tool=="foi-tracker" else "")+".oa-private{max-width:72rem;margin:1rem auto;padding:1rem;border:2px solid currentColor;border-radius:0.5rem;font-size:1rem;overflow-wrap:anywhere}\n")
+            # Theme switching changes text instantly; do not animate its background
+            # through low-contrast intermediate colours. Keep non-colour feedback.
+            motion = ".button,button{transition:transform 160ms ease,box-shadow 160ms ease}\n@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}\n"
+            (out/"private.css").write_text(contrast+motion+(".gtm-strip span{background:#28534a;color:#fff}\n" if tool=="foi-tracker" else "")+".oa-private{max-width:72rem;margin:1rem auto;padding:1rem;border:2px solid currentColor;border-radius:0.5rem;font-size:1rem;overflow-wrap:anywhere}\n")
             entries.append({**row,"port":BASE+i,"status":"routing only; outcomes withheld" if tool=="ombudsman-outcomes" else "private demonstration; legal validation pending"})
         launcher=stage/"launcher"; launcher.mkdir()
         cards="".join(f'<li><article><p class="category">{html.escape(r["category"])}</p><h2><a href="{url(r["port"])}">{html.escape(r["name"])}</a></h2><p>{html.escape(r["status"])} · {"High" if r["risk"]=="high" else "Medium"} legal/technical risk</p><a class="source" href="https://github.com/tarunag10/open-access-uk/tree/{revision}/{r["id"]}">Source: {html.escape(r["name"])}</a></article></li>' for r in entries[1:])
