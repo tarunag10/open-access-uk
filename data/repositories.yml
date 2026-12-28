@@ -72,8 +72,8 @@
     - tarunag10
 - id: foi-tracker
   name: FOI Response Tracker
-  repo: tarunag10/foi-tracker
-  demo: https://foi-tracker.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/foi-tracker
   category: foi
   status: usable
   risk_level: high
@@ -81,7 +81,7 @@
     - tarunag10
 - id: case-builder
   name: Case Builder
-  repo: tarunag10/case-builder
+  repo: tarunag10/open-access-uk
   demo: https://case-builder.vercel.app/
   category: case-management
   status: usable
@@ -90,8 +90,8 @@
     - tarunag10
 - id: uc-sanctions
   name: UC Sanctions Challenge
-  repo: tarunag10/uc-sanctions
-  demo: https://uc-sanctions.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/uc-sanctions
   category: benefits
   status: usable
   risk_level: high
@@ -99,8 +99,8 @@
     - tarunag10
 - id: immigration-complaints
   name: Immigration Complaint Tool
-  repo: tarunag10/immigration-complaints
-  demo: https://immigration-complaints.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/immigration-complaints
   category: complaints
   status: usable
   risk_level: high
@@ -108,8 +108,8 @@
     - tarunag10
 - id: benefits-appeals
   name: Benefits Appeals Helper
-  repo: tarunag10/benefits-appeals
-  demo: https://benefits-appeals.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/benefits-appeals
   category: benefits
   status: usable
   risk_level: high
@@ -117,8 +117,8 @@
     - tarunag10
 - id: eviction-notice-validator
   name: Eviction Notice Validator
-  repo: tarunag10/eviction-notice-validator
-  demo: https://eviction-notice-validator.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/eviction-notice-validator
   category: housing
   status: usable
   risk_level: high
@@ -126,7 +126,7 @@
     - tarunag10
 - id: send-helper
   name: School SEND Helper
-  repo: tarunag10/send-helper
+  repo: tarunag10/open-access-uk
   demo: https://send-helper.vercel.app/
   category: education
   status: usable
@@ -135,8 +135,8 @@
     - tarunag10
 - id: batch-foi
   name: Multi-Authority FOI Batch Tool
-  repo: tarunag10/batch-foi
-  demo: https://batch-foi.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/batch-foi
   category: foi
   status: usable
   risk_level: medium
@@ -144,8 +144,8 @@
     - tarunag10
 - id: deadline-cascade
   name: Deadline Cascade Visualizer
-  repo: tarunag10/deadline-cascade
-  demo: https://deadline-cascade.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/deadline-cascade
   category: tools
   status: usable
   risk_level: medium
@@ -153,7 +153,7 @@
     - tarunag10
 - id: fee-calculator
   name: Court and Tribunal Fee Calculator
-  repo: tarunag10/fee-calculator
+  repo: tarunag10/open-access-uk
   demo: https://fee-calculator.vercel.app/
   category: tools
   status: usable
@@ -162,7 +162,7 @@
     - tarunag10
 - id: evidence-checker
   name: Evidence Upload Readiness Checker
-  repo: tarunag10/evidence-checker
+  repo: tarunag10/open-access-uk
   demo: https://evidence-checker.vercel.app/
   category: tools
   status: usable
@@ -171,8 +171,8 @@
     - tarunag10
 - id: nhs-complaints-tracker
   name: NHS Complaints Tracker
-  repo: tarunag10/nhs-complaints-tracker
-  demo: https://nhs-complaints-tracker.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/nhs-complaints-tracker
   category: complaints
   status: usable
   risk_level: high
@@ -180,8 +180,8 @@
     - tarunag10
 - id: ombudsman-outcomes
   name: Ombudsman Outcomes Database
-  repo: tarunag10/ombudsman-outcomes
-  demo: https://ombudsman-outcomes.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/ombudsman-outcomes
   category: tools
   status: usable
   risk_level: medium
@@ -189,8 +189,8 @@
     - tarunag10
 - id: professional-complaints
   name: Professional Complaints Router
-  repo: tarunag10/professional-complaints
-  demo: https://professional-complaints.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/professional-complaints
   category: complaints
   status: usable
   risk_level: high
@@ -198,8 +198,8 @@
     - tarunag10
 - id: employment-tribunal
   name: Employment Tribunal Case Builder
-  repo: tarunag10/employment-tribunal
-  demo: https://employment-tribunal.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/employment-tribunal
   category: employment
   status: usable
   risk_level: high
@@ -207,8 +207,8 @@
     - tarunag10
 - id: accessible-formats-request
   name: Accessible Formats Request Generator
-  repo: tarunag10/accessible-formats-request
-  demo: https://accessible-formats-request.vercel.app/
+  repo: tarunag10/open-access-uk
+  demo: https://github.com/tarunag10/open-access-uk/tree/main/accessible-formats-request
   category: forms
   status: usable
   risk_level: medium
