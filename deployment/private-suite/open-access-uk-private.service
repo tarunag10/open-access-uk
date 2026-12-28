@@ -1,0 +1,16 @@
+# Managed by the Open Access UK private suite installer
+[Unit]
+Description=Open Access UK private static suite
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 "%h/.local/share/open-access-uk-private/current/serve.py"
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
