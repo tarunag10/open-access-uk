@@ -110,13 +110,13 @@ function renderComplaintCard(complaint) {
   return `
     <header>
       <h3>${escapeHtml(complaint.trustName || 'Untitled complaint')}</h3>
-      <span class="status-pill stage-${complaint.stage}">${stage ? stage.name : complaint.stage}</span>
+      <span class="status-pill stage-${escapeHtml(complaint.stage)}">${escapeHtml(stage ? stage.name : complaint.stage)}</span>
     </header>
-    <p class="meta">${escapeHtml(complaint.description || 'No description')} — ${complaint.sentDate || 'not sent'}</p>
+    <p class="meta">${escapeHtml(complaint.description || 'No description')} — ${escapeHtml(complaint.sentDate || 'not sent')}</p>
     <p class="deadline${statusCls}">${deadlineText}</p>
     <div class="item-actions">
-      <button type="button" data-action="view" data-id="${complaint.id}">View</button>
-      <button type="button" data-action="delete" data-id="${complaint.id}" class="secondary">Delete</button>
+      <button type="button" data-action="view" data-id="${escapeHtml(complaint.id)}">View</button>
+      <button type="button" data-action="delete" data-id="${escapeHtml(complaint.id)}" class="secondary">Delete</button>
     </div>`;
 }
 
@@ -155,11 +155,6 @@ function renderComplaints(complaints, container) {
 }
 
 function escapeHtml(str) {
-  if (typeof document !== 'undefined') {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

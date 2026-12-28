@@ -171,3 +171,14 @@ test('renderTimeline returns ordered list HTML', () => {
   assert.match(html, /Formal Complaint/);
   assert.match(html, /PHSO/);
 });
+
+test('complaint cards escape untrusted data in text and attributes', () => {
+  const html = renderComplaintCard({
+    id: 'x" onmouseover="evil()',
+    stage: '<img src=x>',
+    sentDate: '<img src=x>',
+    trustName: 'test'
+  });
+  assert.doesNotMatch(html, /<img src=x>/);
+  assert.match(html, /x&quot; onmouseover=&quot;evil\(\)/);
+});

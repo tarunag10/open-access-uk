@@ -77,3 +77,15 @@ test('invalid chronology, uncovered holidays and incomplete NHS extension fail c
     /longer NHS period/
   );
 });
+
+test('next pending date is the earliest, irrespective of template insertion order', async () => {
+  const { getNextPendingDate } = await import('./index.mjs');
+  const c = buildCascade('nhs-complaint', '2026-01-01', {
+    formalReceived: '2026-01-01',
+    acknowledged: '2026-01-02',
+    responseTarget: '2026-05-01',
+    reminder: '2026-02-01'
+  });
+  assert.equal(getNextPendingDate(c), '2026-02-01');
+  assert.equal(getNextPendingDate([{ deadline: '2026-01-01', done: true }]), null);
+});

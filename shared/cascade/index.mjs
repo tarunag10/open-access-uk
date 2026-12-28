@@ -337,6 +337,18 @@ export function buildCascade(templateId, startDate, events = {}) {
   return out;
 }
 
+export function getNextPendingDate(steps) {
+  if (!Array.isArray(steps)) return null;
+  const dates = steps
+    .filter(
+      (step) =>
+        step && step.kind !== 'recorded-event' && !step.done && parseLocalDate(step.deadline)
+    )
+    .map((step) => step.deadline)
+    .sort();
+  return dates[0] || null;
+}
+
 export function getStepStatus(step, currentDate) {
   if (step.kind === 'recorded-event') return 'recorded';
   if (step.done) return 'completed';

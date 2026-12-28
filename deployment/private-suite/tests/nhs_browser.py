@@ -25,6 +25,18 @@ with sync_playwright() as p:
     tracker = page.evaluate("JSON.parse(localStorage.getItem('open-access-uk:nhs-complaints-tracker:complaints'))")
     assert tracker[0]['id'] == 'legacy' and tracker[0]['sentDate'] == '2026-01-01'
     assert tracker[0]['receiptDate'] == '2026-12-24' and tracker[0]['reminderDate'] == '2027-01-08'
+    page.evaluate('window.importAttack = false')
+    bad = [{'id':'bad','patientName':'Bad','stage':'<img src=x onerror=window.importAttack=true>'}]
+    page.locator('#importJson').set_input_files({'name':'bad.json','mimeType':'application/json','buffer':json.dumps(bad).encode()})
+    page.wait_for_function("document.querySelector('#form-status').textContent.includes('Could not import')")
+    injected_id = 'record" onmouseover="window.importAttack=true'
+    valid = [{'id':injected_id,'patientName':'Safe','trustName':'Safe','stage':'formal','sentDate':'<img src=x onerror=window.importAttack=true>','createdAt':'2026-01-01'}]
+    page.locator('#importJson').set_input_files({'name':'valid.json','mimeType':'application/json','buffer':json.dumps(valid).encode()})
+    page.wait_for_function("document.querySelector('#form-status').textContent.includes('Imported 1')")
+    button = page.locator('#complaint-list button[data-action=view]').filter(has_text='View').last
+    assert button.get_attribute('data-id') == injected_id
+    assert button.get_attribute('onmouseover') is None
+    assert not page.evaluate('window.importAttack')
     page.get_by_role('button', name='Export JSON').click()
     page.goto('http://127.0.0.1:18743/')
     old = [{'id':'old', 'templateId':'nhs-complaint','name':'Old complaint','startDate':'2026-01-01', 'createdAt':'2026-01-01', 'cascade':[{'name':'Trust Response','deadline':'2026-03-01','description':'25 working days'}]}]

@@ -902,6 +902,18 @@ function buildCascade(templateId, startDate, events = {}) {
   return out;
 }
 
+function getNextPendingDate(steps) {
+  if (!Array.isArray(steps)) return null;
+  const dates = steps
+    .filter(
+      (step) =>
+        step && step.kind !== 'recorded-event' && !step.done && parseLocalDate(step.deadline)
+    )
+    .map((step) => step.deadline)
+    .sort();
+  return dates[0] || null;
+}
+
 function getStepStatus(step, currentDate) {
   if (step.kind === 'recorded-event') return 'recorded';
   if (step.done) return 'completed';
@@ -984,7 +996,7 @@ function parseCascade(value) {
     return null;
   }
 }
-return { migrateCascadeRecord, getCascadeTemplates, getEventFields, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, CASCADE_TEMPLATES, getTemplate, EVENT_FIELDS, monthLater };
+return { migrateCascadeRecord, getCascadeTemplates, getEventFields, buildCascade, getNextPendingDate, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, CASCADE_TEMPLATES, getTemplate, EVENT_FIELDS, monthLater };
 })();
 
 // ===== shared/theme/index.mjs =====
@@ -1043,7 +1055,7 @@ return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
 })();
 
 // ===== shared imports =====
-const { getCascadeTemplates, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, migrateCascadeRecord, getEventFields } = __oa_mod_0;
+const { getCascadeTemplates, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, migrateCascadeRecord, getEventFields, getNextPendingDate } = __oa_mod_0;
 const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_4;
 const { CASCADE_TEMPLATES } = __oa_mod_0;
 const { formatDateForDisplay } = __oa_mod_1;
@@ -1062,7 +1074,8 @@ export {
   serializeCascade,
   parseCascade,
   migrateCascadeRecord,
-  getEventFields
+  getEventFields,
+  getNextPendingDate
 };
 
 
@@ -1091,9 +1104,8 @@ function saveAll(cascades) {
 }
 
 function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+  return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function templateClass(templateId) {
@@ -1208,9 +1220,9 @@ function renderCascadeCard(cascade, today) {
   const progress = calculateCascadeProgress(steps, today);
   const status = getOverallStatus(steps, today);
   const daysLeft = (() => {
-    const last = steps.find(step => step.kind !== 'recorded-event' && !step.done);
-    if (!last) return null;
-    const deadline = parseLocalDate(last.deadline);
+    const next = getNextPendingDate(steps);
+    if (!next) return null;
+    const deadline = parseLocalDate(next);
     const current = parseLocalDate(today);
     if (!deadline || !current) return null;
     return Math.round((deadline - current) / (1000 * 60 * 60 * 24));
@@ -1230,16 +1242,16 @@ function renderCascadeCard(cascade, today) {
   return `
     <header>
       <h3>${escapeHtml(cascade.name || templateLabel(cascade.templateId))}</h3>
-      <span class="status-pill ${templateClass(cascade.templateId)}">${templateLabel(cascade.templateId)}</span>
+      <span class="status-pill ${templateClass(cascade.templateId)}">${escapeHtml(templateLabel(cascade.templateId))}</span>
     </header>
-    <p class="meta">Started ${cascade.startDate} · ${cascade.cascade.length} steps${daysText}</p>
-    <p class="deadline${status === 'overdue' ? ' status-overdue' : ''}">${statusText}</p>
+    <p class="meta">Started ${escapeHtml(cascade.startDate)} · ${cascade.cascade.length} steps${daysText}</p>
+    <p class="deadline${status === 'overdue' ? ' status-overdue' : ''}">${escapeHtml(statusText)}</p>
     <div class="progress-bar" role="progressbar" aria-label="Cascade progress" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100">
       <div class="progress-bar-fill" style="width:${progress}%"></div>
     </div>
     <div class="item-actions">
-      <button type="button" data-action="view" data-id="${cascade.id}">View</button>
-      <button type="button" data-action="delete" data-id="${cascade.id}" class="secondary">Delete</button>
+      <button type="button" data-action="view" data-id="${escapeHtml(cascade.id)}">View</button>
+      <button type="button" data-action="delete" data-id="${escapeHtml(cascade.id)}" class="secondary">Delete</button>
     </div>`;
 }
 

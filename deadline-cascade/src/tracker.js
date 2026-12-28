@@ -8,7 +8,8 @@ import {
   serializeCascade,
   parseCascade,
   migrateCascadeRecord,
-  getEventFields
+  getEventFields,
+  getNextPendingDate
 } from '../../shared/cascade/index.mjs';
 
 export {
@@ -21,5 +22,6 @@ export {
   serializeCascade,
   parseCascade,
   migrateCascadeRecord,
-  getEventFields
+  getEventFields,
+  getNextPendingDate
 };
