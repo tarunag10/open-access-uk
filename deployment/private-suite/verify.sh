@@ -24,6 +24,7 @@ python3 "$suite/package.py" --release "$work/release" --output "$work/artifacts"
 python3 "$suite/package.py" --release "$work/repeat" --output "$work/artifacts-repeat"
 diff -qr "$work/artifacts" "$work/artifacts-repeat"
 python3 "$work/artifacts/open-access-uk-install.py" --verify
+python3 "$suite/test_installer.py" "$work/artifacts/open-access-uk-install.py"
 python3 "$work/artifacts/open-access-uk-install.py" --extract "$work/extracted"
 diff -qr "$work/release" "$work/extracted"
 if python3 "$work/artifacts/open-access-uk-install.py" --extract "$work/extracted"; then

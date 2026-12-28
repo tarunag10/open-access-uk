@@ -31,7 +31,7 @@ def audit(page, axe):
     }""")
     if axe:
         page.evaluate(axe.read_text())
-        structural["axe"]=page.evaluate("""async()=>{const r=await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});return r.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>n.target)}))}""")
+        structural["axe"]=page.evaluate("""async()=>{const r=await axe.run({runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}});return r.violations.map(v=>({id:v.id,impact:v.impact,targets:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}))}""")
     return structural
 
 def first_choice(page,selector):
@@ -51,7 +51,7 @@ def main():
     with sync_playwright() as pw:
         b=pw.chromium.launch(executable_path=a.chromium,headless=True,args=["--no-sandbox"] if os.geteuid()==0 else [])
         report["browser"]=b.version
-        context=b.new_context(viewport={"width":1280,"height":900},accept_downloads=True)
+        context=b.new_context(viewport={"width":1280,"height":900},accept_downloads=True,color_scheme="light",reduced_motion="reduce")
         def safe_route(route):
             u=urlsplit(route.request.url)
             if f"{u.scheme}://{u.netloc}" not in allowed:
@@ -140,6 +140,7 @@ def main():
                         ics=Path(download.value.path()).read_text()
                         assert ics.count("BEGIN:VCALENDAR")==ics.count("END:VCALENDAR")==1 and "BEGIN:VEVENT" in ics
                         r["ics_export"]="passed"
+                    r["light_record_a11y"]=audit(page,a.axe)
                     # Theme toggle proves app JS runs and persists independently.
                     toggle=page.locator("#theme-toggle")
                     before=page.evaluate("document.documentElement.getAttribute('data-theme')")
@@ -180,6 +181,9 @@ def main():
         print(r["id"],r["functional"],r.get("exception",""),"browser errors=",r["browser_errors"],"broken=",r.get("broken_links"),"mobile overflow=",r.get("mobile_overflow"))
     bad=[r for r in report["apps"] if r["functional"]!="passed" or r["browser_errors"] or r["bad_responses"] or r["failed_requests"] or r.get("broken_links") or r.get("mobile_overflow") or not r.get("first_focus","").startswith("A:Skip")]
     a11y_bad=[r["id"] for r in report["apps"] if any(v.get("unnamed") or v.get("duplicateIds") or v.get("axe") or not v.get("lang") or v.get("main")!=1 or v.get("h1")!=1 for k,v in r.items() if k.endswith("_a11y"))]
+    for r in report["apps"]:
+        if r["id"] in a11y_bad:
+            print("Accessibility details:",r["id"],json.dumps({k:v for k,v in r.items() if k.endswith("_a11y")}),flush=True)
     print("Accessibility gate:",a11y_bad)
     print("Functional/links/errors gate:",len(bad),"failures; origin failures:",report["errors"],"network attempts:",report["network_attempts"])
     return bool(bad or a11y_bad or report["errors"] or report["network_attempts"])

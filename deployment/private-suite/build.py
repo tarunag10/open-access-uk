@@ -148,7 +148,10 @@ def build(source, dest):
                 content=content.replace('Ombudsman Outcomes Database</h1>','Ombudsman Outcomes Database (routing only)</h1>')
                 content=replace_once(content, 'See anonymized outcome data from UK ombudsmen. Look up compensation ranges, decision\n            timescales, and typical outcomes across 11 different ombudsman services. Everything runs\n            in your browser.', 'Find UK ombudsman services and their official websites. Outcome data, compensation ranges and timescales are withheld pending source validation. Lookups stay in your browser.')
             page.write_text(content)
-            (out/"private.css").write_text((".gtm-strip span{background:#28534a;color:#fff}\n" if tool=="foi-tracker" else "")+".oa-private{max-width:72rem;margin:1rem auto;padding:1rem;border:2px solid currentColor;border-radius:0.5rem;font-size:1rem;overflow-wrap:anywhere}\n")
+            # The shared light accent on accent-soft is only 4.29:1. Darken the
+            # foreground for light mode, including before JS chooses an explicit theme.
+            contrast = ":root,[data-theme='light']{--accent:#a43509}\n@media(prefers-color-scheme:dark){:root:not([data-theme]){--accent:#e8997a}}\n[data-theme='dark']{--accent:#e8997a}\n"
+            (out/"private.css").write_text(contrast+(".gtm-strip span{background:#28534a;color:#fff}\n" if tool=="foi-tracker" else "")+".oa-private{max-width:72rem;margin:1rem auto;padding:1rem;border:2px solid currentColor;border-radius:0.5rem;font-size:1rem;overflow-wrap:anywhere}\n")
             entries.append({**row,"port":BASE+i,"status":"routing only; outcomes withheld" if tool=="ombudsman-outcomes" else "private demonstration; legal validation pending"})
         launcher=stage/"launcher"; launcher.mkdir()
         cards="".join(f'<li><article><p class="category">{html.escape(r["category"])}</p><h2><a href="{url(r["port"])}">{html.escape(r["name"])}</a></h2><p>{html.escape(r["status"])} · {"High" if r["risk"]=="high" else "Medium"} legal/technical risk</p><a class="source" href="https://github.com/tarunag10/open-access-uk/tree/{revision}/{r["id"]}">Source: {html.escape(r["name"])}</a></article></li>' for r in entries[1:])

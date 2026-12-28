@@ -48,6 +48,24 @@ def extract(path):
         stage.rename(path)
     print(f"Prepared {path}")
 
+def verify_existing_release(release):
+    # Never execute a previously installed script until its bytes are authenticated.
+    if release.is_symlink() or not release.is_dir():
+        raise RuntimeError("existing release is not a regular directory")
+    with zipfile.ZipFile(io.BytesIO(payload())) as z:
+        expected=set(z.namelist())
+        actual=set()
+        for p in release.rglob("*"):
+            if p.is_symlink() or not (p.is_file() or p.is_dir()):
+                raise RuntimeError("unexpected file type in existing release")
+            if p.is_file(): actual.add(p.relative_to(release).as_posix())
+        if actual!=expected:
+            raise RuntimeError("existing release inventory differs from embedded payload")
+        for name in expected:
+            if (release/name).read_bytes()!=z.read(name):
+                raise RuntimeError("existing release differs from embedded payload")
+    subprocess.run([sys.executable,str(release/"serve.py"),"--check"],check=True)
+
 def systemctl(*args,check=True):
     return subprocess.run(["systemctl","--user",*args],check=check)
 
@@ -89,7 +107,9 @@ def install():
     if root.is_symlink() or (root.exists() and not (root/".managed").is_file()): raise RuntimeError("existing unmanaged install; refusing to overwrite")
     root.mkdir(mode=0o700,parents=True,exist_ok=True)
     (root/".managed").write_text("Open Access UK private suite\n")
-    releases=root/"releases"; releases.mkdir(mode=0o700,exist_ok=True)
+    releases=root/"releases"
+    if releases.is_symlink(): raise RuntimeError("unexpected releases symlink")
+    releases.mkdir(mode=0o700,exist_ok=True)
     link=root/"current"
     previous=link.readlink() if link.is_symlink() else None
     if link.exists() and previous is None: raise RuntimeError("unmanaged current path")
@@ -101,12 +121,7 @@ def install():
     if not active: free_ports()
     target=Path("releases")/PAYLOAD_SHA256[:20]
     release=root/target
-    if release.exists():
-        subprocess.run([sys.executable,str(release/"serve.py"),"--check"],check=True)
-        # Verify full release including manifest and server against the embedded payload.
-        with zipfile.ZipFile(io.BytesIO(payload())) as z:
-            for name in z.namelist():
-                if (release/name).read_bytes()!=z.read(name):raise RuntimeError("existing release differs from embedded payload")
+    if release.exists() or release.is_symlink(): verify_existing_release(release)
     else: extract(release)
     new_unit=not unit.exists()
     unit.parent.mkdir(parents=True,exist_ok=True)
