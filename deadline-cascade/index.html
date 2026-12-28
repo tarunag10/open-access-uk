@@ -35,8 +35,8 @@
           <h1>Deadline Cascade Visualizer</h1>
           <p>
             See multi-step deadlines as a timeline with status indicators. Pick a process template,
-            set a start date, and watch every deadline cascade into view. Everything runs in your
-            browser.
+            record the date of an event, and check later dates when those events occur. Everything
+            runs in your browser.
           </p>
           <div class="hero-actions">
             <a class="button" href="#tool">Build a cascade</a>
@@ -61,9 +61,14 @@
             <option value="nhs-complaint">NHS Complaint</option>
             <option value="housing-repair">Housing Repair</option>
             <option value="benefits-appeal">Benefits Appeal</option>
+            <option value="parking-appeal">Parking Appeal</option>
           </select>
 
-          <label for="startDate">Start date</label>
+          <label for="startDate">Date of first recorded event</label>
+          <p>
+            After building, select View to enter confirmed event dates. Later dates are calculated
+            only when their triggering event is recorded.
+          </p>
           <input id="startDate" name="startDate" type="date" required />
 
           <label for="cascadeName">Name (optional)</label>
@@ -102,22 +107,22 @@
           <article class="card">
             <h3>Pick a template</h3>
             <p>
-              Choose a process template that matches your situation. Each template has
-              pre-configured steps with the correct working day and calendar day offsets.
+              Choose a process template that matches your situation. Each template has a recorded
+              first event. Select View to enter actual dates for later stages.
             </p>
           </article>
           <article class="card">
             <h3>Set your start date</h3>
             <p>
-              Enter the date you submitted your request or complaint. The tool calculates every
-              subsequent deadline from this date, accounting for working days where required.
+              Enter the date of the first event, then record actual receipt, acknowledgement and
+              response dates as they occur.
             </p>
           </article>
           <article class="card">
             <h3>Read the timeline</h3>
             <p>
-              Green steps are completed. Orange is your current step. Grey are upcoming. Red means
-              overdue. The progress bar shows overall completion.
+              A date is marked complete only when the corresponding event is recorded. Check
+              exceptions, extensions and the applicable procedure.
             </p>
           </article>
           <article class="card warning">

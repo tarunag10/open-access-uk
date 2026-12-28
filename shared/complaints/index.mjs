@@ -1,12 +1,15 @@
-import { addWorkingDays } from '../deadlines/index.mjs';
+import {
+  addWorkingDays,
+  parseLocalDate,
+  loadBankHolidays,
+  coversHolidayYears
+} from '../deadlines/index.mjs';
 
 const NHS_STAGES = [
   {
     id: 'pals',
     name: 'PALS (Patient Advice and Liaison Service)',
     description: 'Informal resolution through hospital PALS',
-    acknowledgementDays: 3,
-    responseWorkingDays: 25,
     source: 'nhs-england-complaints'
   },
   {
@@ -14,14 +17,12 @@ const NHS_STAGES = [
     name: 'Formal Complaint',
     description: 'Written formal complaint to the trust',
     acknowledgementDays: 3,
-    responseWorkingDays: 25,
     source: 'nhs-england-complaints'
   },
   {
     id: 'phso',
     name: 'Parliamentary and Health Service Ombudsman',
     description: 'Escalation to PHSO after trust responds',
-    deadlineMonths: 12,
     source: 'phso-complaints'
   }
 ];
@@ -77,33 +78,38 @@ export function getNextStage(currentStage) {
   return NHS_STAGES[idx + 1].id;
 }
 
-export function getDeadlineForStage(stageId, sentDate) {
-  const stage = NHS_STAGES.find((s) => s.id === stageId);
-  if (!stage || !sentDate) return null;
-
-  const result = { stageId, sentDate };
-
-  if (stage.acknowledgementDays) {
-    const ack = addWorkingDays(sentDate, stage.acknowledgementDays);
-    if (!ack) return null;
-    result.acknowledgementDate = ack;
-    result.acknowledgementDays = stage.acknowledgementDays;
+// Dates supplied here have distinct meanings: a sent date is not a receipt date.
+// This function applies only to formal NHS complaints in England.
+export function getDeadlineForStage(stageId, receiptDate, options = {}) {
+  if (!VALID_STAGES.includes(stageId) || !parseLocalDate(receiptDate)) return null;
+  const result = { stageId, receiptDate };
+  if (stageId !== 'formal') return result;
+  const holidays = loadBankHolidays()['england-and-wales'];
+  const acknowledgementDate = addWorkingDays(receiptDate, 3, holidays);
+  if (coversHolidayYears(holidays, receiptDate, acknowledgementDate)) {
+    result.acknowledgementDate = acknowledgementDate;
+  } else {
+    result.acknowledgementUnavailable = 'Bank holiday coverage unavailable; check manually.';
   }
-
-  if (stage.responseWorkingDays) {
-    const resp = addWorkingDays(sentDate, stage.responseWorkingDays);
-    if (!resp) return null;
-    result.responseDate = resp;
-    result.responseWorkingDays = stage.responseWorkingDays;
+  result.sixMonthReviewDate = addMonths(receiptDate, 6);
+  if (options.responseTarget && parseLocalDate(options.responseTarget)) {
+    result.responseTarget = options.responseTarget;
   }
-
-  if (stage.deadlineMonths) {
-    const dl = addMonths(sentDate, stage.deadlineMonths);
-    if (!dl) return null;
-    result.deadlineDate = dl;
-    result.deadlineMonths = stage.deadlineMonths;
+  if (
+    options.extensionDate &&
+    options.extensionAgreedOn &&
+    parseLocalDate(options.extensionDate) &&
+    parseLocalDate(options.extensionAgreedOn) &&
+    options.extensionAgreedOn >= receiptDate &&
+    options.extensionAgreedOn < result.sixMonthReviewDate &&
+    options.extensionDate > result.sixMonthReviewDate
+  ) {
+    result.relevantPeriodEnd = options.extensionDate;
+  } else if (options.extensionDate || options.extensionAgreedOn) {
+    result.extensionNeedsReview = true;
+  } else {
+    result.relevantPeriodEnd = result.sixMonthReviewDate;
   }
-
   return result;
 }
 

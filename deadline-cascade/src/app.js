@@ -422,215 +422,257 @@ function buildICS(title, dateStr, description = '') {
 return { loadBankHolidays, LAW_CHANGE_RULES, addWorkingDays, addMonthsCorresponding, calculateDeadline, calculateETDeadline, formatDateForDisplay, buildICS, parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears, root, removeUndefined, slug };
 })();
 
+// ===== shared/complaints/index.mjs =====
+const __oa_mod_3 = (() => {
+const { addWorkingDays, parseLocalDate, loadBankHolidays, coversHolidayYears } = __oa_mod_1;
+
+
+const NHS_STAGES = [
+  {
+    id: 'pals',
+    name: 'PALS (Patient Advice and Liaison Service)',
+    description: 'Informal resolution through hospital PALS',
+    source: 'nhs-england-complaints'
+  },
+  {
+    id: 'formal',
+    name: 'Formal Complaint',
+    description: 'Written formal complaint to the trust',
+    acknowledgementDays: 3,
+    source: 'nhs-england-complaints'
+  },
+  {
+    id: 'phso',
+    name: 'Parliamentary and Health Service Ombudsman',
+    description: 'Escalation to PHSO after trust responds',
+    source: 'phso-complaints'
+  }
+];
+
+function generateId() {
+  return 'cmp-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function addMonths(value, months) {
+  const parts = String(value).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!parts) return null;
+  const year = Number(parts[1]);
+  const month = Number(parts[2]);
+  const day = Number(parts[3]);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  return [
+    target.getUTCFullYear(),
+    String(target.getUTCMonth() + 1).padStart(2, '0'),
+    String(Math.min(day, lastDay)).padStart(2, '0')
+  ].join('-');
+}
+
+const VALID_STAGES = NHS_STAGES.map((s) => s.id);
+
+function createComplaintRecord(data) {
+  if (!data || !data.patientName) {
+    throw new Error('patientName is required');
+  }
+  const stage = data.stage || 'pals';
+  if (!VALID_STAGES.includes(stage)) {
+    throw new Error(`Invalid stage "${stage}". Must be one of: ${VALID_STAGES.join(', ')}`);
+  }
+  return {
+    ...data,
+    id: generateId(),
+    createdAt: new Date().toISOString(),
+    status: data.status || 'open',
+    patientName: data.patientName,
+    stage
+  };
+}
+
+function getComplaintStages() {
+  return [...NHS_STAGES];
+}
+
+function getNextStage(currentStage) {
+  const idx = NHS_STAGES.findIndex((s) => s.id === currentStage);
+  if (idx < 0 || idx >= NHS_STAGES.length - 1) return null;
+  return NHS_STAGES[idx + 1].id;
+}
+
+// Dates supplied here have distinct meanings: a sent date is not a receipt date.
+// This function applies only to formal NHS complaints in England.
+function getDeadlineForStage(stageId, receiptDate, options = {}) {
+  if (!VALID_STAGES.includes(stageId) || !parseLocalDate(receiptDate)) return null;
+  const result = { stageId, receiptDate };
+  if (stageId !== 'formal') return result;
+  const holidays = loadBankHolidays()['england-and-wales'];
+  const acknowledgementDate = addWorkingDays(receiptDate, 3, holidays);
+  if (coversHolidayYears(holidays, receiptDate, acknowledgementDate)) {
+    result.acknowledgementDate = acknowledgementDate;
+  } else {
+    result.acknowledgementUnavailable = 'Bank holiday coverage unavailable; check manually.';
+  }
+  result.sixMonthReviewDate = addMonths(receiptDate, 6);
+  if (options.responseTarget && parseLocalDate(options.responseTarget)) {
+    result.responseTarget = options.responseTarget;
+  }
+  if (
+    options.extensionDate &&
+    options.extensionAgreedOn &&
+    parseLocalDate(options.extensionDate) &&
+    parseLocalDate(options.extensionAgreedOn) &&
+    options.extensionAgreedOn >= receiptDate &&
+    options.extensionAgreedOn < result.sixMonthReviewDate &&
+    options.extensionDate > result.sixMonthReviewDate
+  ) {
+    result.relevantPeriodEnd = options.extensionDate;
+  } else if (options.extensionDate || options.extensionAgreedOn) {
+    result.extensionNeedsReview = true;
+  } else {
+    result.relevantPeriodEnd = result.sixMonthReviewDate;
+  }
+  return result;
+}
+
+function stageName(stageId) {
+  const stage = NHS_STAGES.find((s) => s.id === stageId);
+  return stage ? stage.name : stageId;
+}
+
+function generateComplaintSummary(complaint) {
+  const lines = [];
+  lines.push(`Complaint: ${complaint.patientName}`);
+  lines.push(`Stage: ${stageName(complaint.stage)}`);
+  if (complaint.trustName) lines.push(`Trust: ${complaint.trustName}`);
+  if (complaint.reference) lines.push(`Reference: ${complaint.reference}`);
+  if (complaint.sentDate) lines.push(`Sent: ${complaint.sentDate}`);
+  if (complaint.notes) lines.push(`Notes: ${complaint.notes}`);
+  return lines.join('\n');
+}
+
+function serializeComplaints(complaints) {
+  return JSON.stringify(complaints);
+}
+
+function parseComplaints(value) {
+  if (!value || typeof value !== 'string') return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+return { createComplaintRecord, getComplaintStages, getNextStage, getDeadlineForStage, generateComplaintSummary, serializeComplaints, parseComplaints, NHS_STAGES, generateId, addMonths, VALID_STAGES, stageName };
+})();
+
 // ===== shared/cascade/index.mjs =====
 const __oa_mod_0 = (() => {
-const { addWorkingDays, parseLocalDate, toLocalDateString, formatDateForDisplay, buildICS } = __oa_mod_1;
+const { addWorkingDays, parseLocalDate, toLocalDateString, formatDateForDisplay, buildICS, loadBankHolidays, coversHolidayYears } = __oa_mod_1;
+const { getDeadlineForStage } = __oa_mod_3;
 
 
+
+// A later stage cannot be dated from an earlier stage that may never happen.
+// Only the recorded start is represented until the relevant event is known.
 const CASCADE_TEMPLATES = [
   {
     id: 'foi-complaint',
     name: 'FOI Complaint',
-    description: 'Track FOI request through internal review and ICO complaint',
+    description: 'Record a request; review and ICO dates depend on later events.',
+    source: 'foia-2000',
     steps: [
       {
-        name: 'Initial FOI Request',
+        name: 'FOI request submitted',
         offsetDays: 0,
         workingDays: false,
-        description: 'Submit FOI request'
-      },
-      {
-        name: 'Response Deadline',
-        offsetDays: 20,
-        workingDays: true,
-        description: 'Authority must respond within 20 working days'
-      },
-      {
-        name: 'Internal Review',
-        offsetDays: 40,
-        workingDays: true,
-        description: 'Request internal review if unsatisfied'
-      },
-      {
-        name: 'ICO Complaint',
-        offsetDays: 60,
-        workingDays: true,
-        description: 'Complain to ICO if still unsatisfied'
+        description:
+          'Record the actual request date. Check receipt and applicable FOI exceptions separately.'
       }
-    ],
-    source: 'foia-2000'
+    ]
   },
   {
     id: 'nhs-complaint',
     name: 'NHS Complaint',
-    description: 'Track NHS complaint through PALS, formal, and PHSO stages',
+    description:
+      'Record an informal or formal NHS complaint; enter confirmed dates in NHS Complaints Tracker.',
+    source: 'nhs-england-complaints',
     steps: [
       {
-        name: 'PALS Contact',
+        name: 'Contact recorded',
         offsetDays: 0,
         workingDays: false,
-        description: 'Contact Patient Advice and Liaison Service'
-      },
-      {
-        name: 'PALS Acknowledgement',
-        offsetDays: 3,
-        workingDays: true,
-        description: 'PALS should acknowledge within 3 working days'
-      },
-      {
-        name: 'PALS Response',
-        offsetDays: 25,
-        workingDays: true,
-        description: 'PALS should respond within 25 working days'
-      },
-      {
-        name: 'Formal Complaint',
-        offsetDays: 30,
-        workingDays: false,
-        description: 'Submit formal written complaint to trust'
-      },
-      {
-        name: 'Trust Response',
-        offsetDays: 55,
-        workingDays: true,
-        description: 'Trust should respond within 25 working days'
-      },
-      {
-        name: 'PHSO Complaint',
-        offsetDays: 365,
-        workingDays: false,
-        description: 'Escalate to Parliamentary and Health Service Ombudsman within 12 months'
+        description:
+          'This date is not necessarily formal complaint receipt. PALS is optional; no general 25-working-day response period applies.'
       }
-    ],
-    source: 'nhs-england-complaints'
+    ]
   },
   {
     id: 'housing-repair',
     name: 'Housing Repair',
-    description: 'Track repair request through housing ombudsman stages',
+    description:
+      'Record a repair report; complaint stages depend on actual events and the applicable code.',
+    source: 'housing-ombudsman-guidance',
     steps: [
       {
-        name: 'Repair Reported',
+        name: 'Repair reported',
         offsetDays: 0,
         workingDays: false,
-        description: 'Report repair to landlord'
-      },
-      {
-        name: 'Emergency Deadline',
-        offsetDays: 1,
-        workingDays: false,
-        description: 'Emergency repairs should be completed within 24 hours'
-      },
-      {
-        name: 'Urgent Deadline',
-        offsetDays: 5,
-        workingDays: true,
-        description: 'Urgent repairs within 5 working days'
-      },
-      {
-        name: 'Routine Deadline',
-        offsetDays: 28,
-        workingDays: false,
-        description: 'Routine repairs within 28 calendar days'
-      },
-      {
-        name: 'Stage 1 Complaint',
-        offsetDays: 56,
-        workingDays: false,
-        description: 'Landlord Stage 1 investigation (56 days)'
-      },
-      {
-        name: 'Stage 2 Complaint',
-        offsetDays: 112,
-        workingDays: false,
-        description: 'Landlord Stage 2 review (56 days)'
-      },
-      {
-        name: 'Housing Ombudsman',
-        offsetDays: 180,
-        workingDays: false,
-        description: 'Escalate to Housing Ombudsman'
+        description: 'Check the landlord policy, repair urgency and applicable law.'
       }
-    ],
-    source: 'housing-ombudsman-guidance'
+    ]
   },
   {
     id: 'benefits-appeal',
     name: 'Benefits Appeal',
-    description: 'Track benefits appeal through mandatory reconsideration and tribunal',
+    description: 'Record a decision; appeal stages depend on actual notices.',
+    source: 'dwp-appeals-guidance',
     steps: [
       {
-        name: 'Decision Received',
+        name: 'Decision date recorded',
         offsetDays: 0,
         workingDays: false,
-        description: 'Receive benefits decision'
-      },
-      {
-        name: 'Mandatory Reconsideration',
-        offsetDays: 30,
-        workingDays: false,
-        description: 'Request mandatory reconsideration within 1 calendar month'
-      },
-      {
-        name: 'MR Response',
-        offsetDays: 56,
-        workingDays: false,
-        description: 'DWP should respond within 8 weeks'
-      },
-      {
-        name: 'Tribunal Appeal',
-        offsetDays: 77,
-        workingDays: false,
-        description: 'Appeal to First-tier Tribunal within 1 calendar month of MR decision'
-      },
-      {
-        name: 'Tribunal Hearing',
-        offsetDays: 180,
-        workingDays: false,
-        description: 'Tribunal hearing typically scheduled within 6 months'
+        description:
+          'Check the decision letter and the applicable reconsideration and appeal rules.'
       }
-    ],
-    source: 'dwp-appeals-guidance'
+    ]
   },
   {
     id: 'parking-appeal',
     name: 'Parking Appeal',
-    description: 'Track parking PCN through internal review and tribunal stages',
+    description: 'Record a notice; applicable deadlines depend on notice and jurisdiction.',
+    source: 'traffic-management-act-2004',
     steps: [
       {
-        name: 'PCN Received',
+        name: 'Notice recorded',
         offsetDays: 0,
         workingDays: false,
-        description: 'Receive Penalty Charge Notice'
-      },
-      {
-        name: 'Discount Period',
-        offsetDays: 14,
-        workingDays: false,
-        description: 'Pay within 14 days for 50% discount'
-      },
-      {
-        name: 'Formal Appeal',
-        offsetDays: 28,
-        workingDays: false,
-        description: 'Submit formal appeal to council within 28 days'
-      },
-      {
-        name: 'Appeal Response',
-        offsetDays: 56,
-        workingDays: false,
-        description: 'Council should respond within 56 days'
-      },
-      {
-        name: 'Tribunal Appeal',
-        offsetDays: 112,
-        workingDays: false,
-        description: 'Appeal to Parking and Traffic Tribunal within 28 days of rejection'
+        description: 'Check the actual notice, legislation and service date.'
       }
-    ],
-    source: 'traffic-management-act-2004'
+    ]
   }
 ];
+
+// Old generated steps remain in the record for review, but are not active dates.
+function migrateCascadeRecord(record) {
+  if (
+    !record ||
+    !CASCADE_TEMPLATES.some((t) => t.id === record.templateId) ||
+    record.schemaVersion === 2
+  )
+    return record;
+  return {
+    ...record,
+    schemaVersion: 2,
+    legacyCascade: record.cascade,
+    migrationNotice:
+      'Earlier calculated dates were withdrawn. Original steps are preserved in the JSON export for review.',
+    cascade: parseLocalDate(record.startDate)
+      ? buildCascade(record.templateId, record.startDate)
+      : []
+  };
+}
 
 function getCascadeTemplates() {
   return CASCADE_TEMPLATES;
@@ -642,40 +684,233 @@ function getTemplate(templateId) {
   return template;
 }
 
-function buildCascade(templateId, startDate) {
+// Only dates explicitly entered by the user can activate a later calculation.
+const EVENT_FIELDS = {
+  'foi-complaint': [
+    ['received', 'Authority received FOI request'],
+    ['response', 'FOI response received'],
+    ['reviewReceived', 'Authority received internal review request'],
+    ['reviewResponse', 'Internal review response received']
+  ],
+  'nhs-complaint': [
+    ['formalReceived', 'Formal complaint received by organisation'],
+    ['acknowledged', 'Formal acknowledgement received'],
+    ['responseTarget', 'Agreed or notified response date'],
+    ['extensionDate', 'Longer relevant period end'],
+    ['extensionAgreedOn', 'Date longer period agreed'],
+    ['finalResponse', 'Final response received'],
+    ['reminder', 'Personal follow-up reminder']
+  ],
+  'housing-repair': [
+    ['stage1Received', 'Stage 1 complaint received'],
+    ['stage1Acknowledged', 'Stage 1 acknowledged'],
+    ['stage1Response', 'Stage 1 response received'],
+    ['stage2Received', 'Stage 2 request received'],
+    ['stage2Acknowledged', 'Stage 2 acknowledged'],
+    ['stage2Response', 'Stage 2 response received']
+  ],
+  'benefits-appeal': [
+    ['decisionDate', 'Date on benefit decision'],
+    ['reconsiderationRequested', 'Mandatory reconsideration requested'],
+    ['noticeDate', 'Date on mandatory reconsideration notice'],
+    ['appealSubmitted', 'Tribunal appeal submitted']
+  ],
+  'parking-appeal': [
+    ['noticeDate', 'Date of notice or service, as applicable'],
+    ['appealDate', 'Appeal submitted'],
+    ['reminder', 'Personal reminder (check the notice)']
+  ]
+};
+
+function getEventFields(templateId) {
+  getTemplate(templateId);
+  return EVENT_FIELDS[templateId].map(([id, label]) => ({ id, label }));
+}
+
+function monthLater(value) {
+  const d = parseLocalDate(value);
+  if (!d) return null;
+  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+  const last = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  target.setUTCDate(Math.min(d.getUTCDate(), last));
+  return toLocalDateString(target);
+}
+
+function buildCascade(templateId, startDate, events = {}) {
   const date = parseLocalDate(startDate);
   if (!date) throw new Error('Invalid start date');
   const template = getTemplate(templateId);
-
-  return template.steps.map((step, index) => {
-    let deadline;
-    if (index === 0) {
-      deadline = toLocalDateString(date);
-    } else if (step.workingDays) {
-      deadline = addWorkingDays(startDate, step.offsetDays);
-    } else {
-      const result = new Date(date.getTime());
-      result.setUTCDate(result.getUTCDate() + step.offsetDays);
-      deadline = toLocalDateString(result);
+  const allowed = getEventFields(templateId);
+  for (const { id } of allowed)
+    if (events[id] && !parseLocalDate(events[id])) throw new Error(`Invalid date: ${id}`);
+  const out = [
+    {
+      name: template.steps[0].name,
+      deadline: toLocalDateString(date),
+      description: template.steps[0].description,
+      index: 0,
+      workingDays: false,
+      kind: 'recorded-event'
     }
-
-    return {
-      name: step.name,
+  ];
+  const add = (name, deadline, description, done, workingDays = false, kind = 'deadline') => {
+    if (!deadline) return;
+    out.push({
+      name,
       deadline,
-      description: step.description,
-      index,
-      workingDays: step.workingDays
-    };
-  });
+      description,
+      done: Boolean(done),
+      index: out.length,
+      workingDays,
+      kind
+    });
+  };
+  const wd = (dateValue, count) => {
+    if (!dateValue) return null;
+    const holidays = loadBankHolidays()['england-and-wales'];
+    const end = addWorkingDays(dateValue, count, holidays);
+    if (!coversHolidayYears(holidays, dateValue, end))
+      throw new Error('Bank holiday coverage unavailable for this date; calculate manually.');
+    return end;
+  };
+  const ordered = (first, second) => {
+    if (events[first] && events[second] && events[second] < events[first])
+      throw new Error(`${second} cannot precede ${first}`);
+  };
+  if (templateId === 'foi-complaint') {
+    ordered('received', 'response');
+    ordered('reviewReceived', 'reviewResponse');
+    add(
+      'FOI response: usual statutory period',
+      wd(events.received, 20),
+      'Usually 20 working days after receipt; exemptions, clarification, fees and permitted extensions may change the period.',
+      events.response,
+      true
+    );
+    add(
+      'Internal review: usual guidance',
+      wd(events.reviewReceived, 20),
+      'ICO guidance: normally 20 working days from receipt; longer may be justified. This is guidance, not a universal statutory deadline.',
+      events.reviewResponse,
+      true
+    );
+  } else if (templateId === 'nhs-complaint') {
+    ordered('formalReceived', 'acknowledged');
+    ordered('formalReceived', 'finalResponse');
+    const nhs = getDeadlineForStage('formal', events.formalReceived, {
+      responseTarget: events.responseTarget,
+      extensionDate: events.extensionDate,
+      extensionAgreedOn: events.extensionAgreedOn
+    });
+    if (nhs?.acknowledgementUnavailable) throw new Error(nhs.acknowledgementUnavailable);
+    if (nhs?.extensionNeedsReview)
+      throw new Error('Check the date the longer NHS period was agreed and its end date.');
+    add(
+      'Formal complaint acknowledgement',
+      nhs?.acknowledgementDate,
+      'Generally three working days after receipt.',
+      events.acknowledged,
+      true
+    );
+    add(
+      'Agreed or notified response date',
+      events.responseTarget,
+      'Individual response target, not a general statutory deadline.',
+      events.finalResponse,
+      false,
+      'target'
+    );
+    add(
+      'Six-month or agreed longer period review',
+      nhs?.relevantPeriodEnd,
+      'If no final response by the relevant period, the body must notify and explain the delay and respond as soon as reasonably practicable.',
+      events.finalResponse,
+      false,
+      'review'
+    );
+    add(
+      'Personal follow-up reminder',
+      events.reminder,
+      'Optional reminder selected by you, not a legal deadline.',
+      events.finalResponse,
+      false,
+      'reminder'
+    );
+  } else if (templateId === 'housing-repair') {
+    for (const [a, b] of [
+      ['stage1Received', 'stage1Acknowledged'],
+      ['stage1Acknowledged', 'stage1Response'],
+      ['stage2Received', 'stage2Acknowledged'],
+      ['stage2Acknowledged', 'stage2Response']
+    ])
+      ordered(a, b);
+    add(
+      'Stage 1 acknowledgement',
+      wd(events.stage1Received, 5),
+      'Housing Ombudsman Complaint Handling Code: generally within five working days of receipt; check whether the code applies.',
+      events.stage1Acknowledged,
+      true
+    );
+    add(
+      'Stage 1 response',
+      wd(events.stage1Acknowledged, 10),
+      'Code: generally within ten working days of acknowledgement; permitted extensions may apply.',
+      events.stage1Response,
+      true
+    );
+    add(
+      'Stage 2 acknowledgement',
+      wd(events.stage2Received, 5),
+      'Code: generally within five working days of escalation request receipt.',
+      events.stage2Acknowledged,
+      true
+    );
+    add(
+      'Stage 2 response',
+      wd(events.stage2Acknowledged, 20),
+      'Code: generally within twenty working days of acknowledgement; permitted extensions may apply.',
+      events.stage2Response,
+      true
+    );
+  } else if (templateId === 'benefits-appeal') {
+    ordered('decisionDate', 'reconsiderationRequested');
+    ordered('noticeDate', 'appealSubmitted');
+    add(
+      'Request mandatory reconsideration',
+      monthLater(events.decisionDate),
+      'Usually one calendar month from the decision date; exceptions and late requests may apply.',
+      events.reconsiderationRequested
+    );
+    add(
+      'Appeal to tribunal',
+      monthLater(events.noticeDate),
+      'Usually one calendar month from the mandatory reconsideration notice date; check the actual notice and exceptions.',
+      events.appealSubmitted
+    );
+  } else {
+    add(
+      'Personal reminder',
+      events.reminder,
+      'User-selected reminder only. Parking deadlines depend on notice, jurisdiction, and service.',
+      events.appealDate,
+      false,
+      'reminder'
+    );
+  }
+  return out;
 }
 
 function getStepStatus(step, currentDate) {
+  if (step.kind === 'recorded-event') return 'recorded';
+  if (step.done) return 'completed';
   const current = parseLocalDate(currentDate);
   const deadline = parseLocalDate(step.deadline);
   if (!current || !deadline) return 'unknown';
 
   if (current > deadline) return 'overdue';
-  if (current.getTime() === deadline.getTime()) return 'completed';
+  if (current.getTime() === deadline.getTime()) return 'due';
   return 'current';
 }
 
@@ -684,13 +919,9 @@ function calculateCascadeProgress(cascade, currentDate) {
   const current = parseLocalDate(currentDate);
   if (!current) return 0;
 
-  let completed = 0;
-  for (const step of cascade) {
-    const deadline = parseLocalDate(step.deadline);
-    if (deadline && current >= deadline) completed++;
-  }
-
-  return Math.round((completed / cascade.length) * 100);
+  const actionable = cascade.filter((step) => step.kind !== 'recorded-event');
+  if (!actionable.length) return 0;
+  return Math.round((actionable.filter((step) => step.done).length / actionable.length) * 100);
 }
 
 function exportCascadeICS(cascade) {
@@ -698,6 +929,7 @@ function exportCascadeICS(cascade) {
 
   const events = [];
   for (const step of cascade) {
+    if (step.kind === 'recorded-event' || step.done) continue;
     const event = buildICS(step.name, step.deadline, step.description);
     if (event) {
       const lines = event.split('\r\n');
@@ -752,11 +984,11 @@ function parseCascade(value) {
     return null;
   }
 }
-return { getCascadeTemplates, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, CASCADE_TEMPLATES, getTemplate };
+return { migrateCascadeRecord, getCascadeTemplates, getEventFields, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, CASCADE_TEMPLATES, getTemplate, EVENT_FIELDS, monthLater };
 })();
 
 // ===== shared/theme/index.mjs =====
-const __oa_mod_3 = (() => {
+const __oa_mod_4 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -811,11 +1043,10 @@ return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
 })();
 
 // ===== shared imports =====
-const { getCascadeTemplates, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade } = __oa_mod_0;
-const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_3;
+const { getCascadeTemplates, buildCascade, getStepStatus, calculateCascadeProgress, exportCascadeICS, formatCascadeTimeline, serializeCascade, parseCascade, migrateCascadeRecord, getEventFields } = __oa_mod_0;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_4;
 const { CASCADE_TEMPLATES } = __oa_mod_0;
 const { formatDateForDisplay } = __oa_mod_1;
-const { buildICS } = __oa_mod_1;
 const { parseLocalDate } = __oa_mod_2;
 
 // ===== src/tracker.js (imports resolved) =====
@@ -829,7 +1060,9 @@ export {
   exportCascadeICS,
   formatCascadeTimeline,
   serializeCascade,
-  parseCascade
+  parseCascade,
+  migrateCascadeRecord,
+  getEventFields
 };
 
 
@@ -840,14 +1073,14 @@ const form = document.querySelector('#cascade-form');
 const list = document.querySelector('#cascade-list');
 const summary = document.querySelector('#summary');
 const timelinePanel = document.querySelector('#cascade-timeline');
-const statusEl = document.querySelector('#form-__app_status');
+const statusEl = document.querySelector('#form-status');
 
 function loadAll() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.map(migrateCascadeRecord) : [];
   } catch {
     return [];
   }
@@ -882,11 +1115,11 @@ function getOverallStatus(cascade, today) {
   const todayDate = parseLocalDate(today);
   if (!todayDate) return 'upcoming';
   for (const step of cascade) {
-    const __app_status = getStepStatus(step, today);
-    if (__app_status === 'overdue') return 'overdue';
+    const status = getStepStatus(step, today);
+    if (status === 'overdue') return 'overdue';
   }
   const progress = calculateCascadeProgress(cascade, today);
-  if (progress === 100) return '__app_completed';
+  if (progress === 100) return 'completed';
   return 'active';
 }
 
@@ -895,15 +1128,15 @@ function renderSummary(cascades) {
   const today = new Date().toISOString().slice(0, 10);
   const active = cascades.filter((c) => getOverallStatus(c.cascade, today) === 'active').length;
   const overdue = cascades.filter((c) => getOverallStatus(c.cascade, today) === 'overdue').length;
-  const __app_completed = cascades.filter(
-    (c) => getOverallStatus(c.cascade, today) === '__app_completed'
+  const completed = cascades.filter(
+    (c) => getOverallStatus(c.cascade, today) === 'completed'
   ).length;
 
   const cards = [
     { label: 'Total cascades', value: total },
     { label: 'Active', value: active },
     { label: 'Overdue', value: overdue, tone: overdue > 0 ? 'warning' : '' },
-    { label: 'Completed', value: __app_completed }
+    { label: 'Completed', value: completed }
   ];
 
   summary.replaceChildren(
@@ -944,18 +1177,18 @@ function renderTimeline(cascade, today) {
   container.append(progressBar);
 
   for (const step of cascade) {
-    const __app_status = getStepStatus(step, today);
+    const status = getStepStatus(step, today);
     const li = document.createElement('li');
-    li.className = `step-${__app_status}`;
+    li.className = `step-${status}`;
     li.setAttribute('role', 'listitem');
 
     const strong = document.createElement('strong');
     strong.textContent = step.name;
 
     const span = document.createElement('span');
-    span.textContent = `${formatDateForDisplay(step.__app_deadline)} — ${step.description}`;
+    span.textContent = `${formatDateForDisplay(step.deadline)} — ${step.description}`;
 
-    if (__app_status === 'overdue') {
+    if (status === 'overdue') {
       const badge = document.createElement('span');
       badge.textContent = ' [OVERDUE]';
       badge.style.color = 'var(--danger)';
@@ -971,36 +1204,37 @@ function renderTimeline(cascade, today) {
 }
 
 function renderCascadeCard(cascade, today) {
-  const progress = calculateCascadeProgress(cascade, today);
-  const __app_status = getOverallStatus(cascade, today);
+  const steps = cascade.cascade;
+  const progress = calculateCascadeProgress(steps, today);
+  const status = getOverallStatus(steps, today);
   const daysLeft = (() => {
-    const last = cascade[cascade.length - 1];
+    const last = steps.find(step => step.kind !== 'recorded-event' && !step.done);
     if (!last) return null;
-    const __app_deadline = parseLocalDate(last.__app_deadline);
-    const __app_current = parseLocalDate(today);
-    if (!__app_deadline || !__app_current) return null;
-    return Math.round((__app_deadline - __app_current) / (1000 * 60 * 60 * 24));
+    const deadline = parseLocalDate(last.deadline);
+    const current = parseLocalDate(today);
+    if (!deadline || !current) return null;
+    return Math.round((deadline - current) / (1000 * 60 * 60 * 24));
   })();
 
-  let statusText = `${progress}% complete`;
-  if (__app_status === 'overdue') statusText = 'Overdue';
-  if (__app_status === '__app_completed') statusText = 'Completed';
+  let statusText = cascade.migrationNotice || 'Record events to calculate the applicable next dates.';
+  if (status === 'overdue') statusText = 'Overdue';
+  if (status === 'completed') statusText = 'Completed';
 
   let daysText = '';
   if (daysLeft !== null) {
-    if (daysLeft < 0) daysText = ` · ${Math.abs(daysLeft)} day(s) past final __app_deadline`;
-    else if (daysLeft === 0) daysText = ' · Final __app_deadline is today';
-    else daysText = ` · ${daysLeft} day(s) to final __app_deadline`;
+    if (daysLeft < 0) daysText = ` · ${Math.abs(daysLeft)} day(s) past next date`;
+    else if (daysLeft === 0) daysText = ' · Next date is today';
+    else daysText = ` · ${daysLeft} day(s) to next date`;
   }
 
   return `
     <header>
       <h3>${escapeHtml(cascade.name || templateLabel(cascade.templateId))}</h3>
-      <span class="__app_status-pill ${templateClass(cascade.templateId)}">${templateLabel(cascade.templateId)}</span>
+      <span class="status-pill ${templateClass(cascade.templateId)}">${templateLabel(cascade.templateId)}</span>
     </header>
     <p class="meta">Started ${cascade.startDate} · ${cascade.cascade.length} steps${daysText}</p>
-    <p class="__app_deadline${__app_status === 'overdue' ? ' __app_status-overdue' : ''}">${statusText}</p>
-    <div class="progress-bar" role="progressbar" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100">
+    <p class="deadline${status === 'overdue' ? ' status-overdue' : ''}">${statusText}</p>
+    <div class="progress-bar" role="progressbar" aria-label="Cascade progress" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100">
       <div class="progress-bar-fill" style="width:${progress}%"></div>
     </div>
     <div class="item-actions">
@@ -1024,7 +1258,7 @@ function renderList(cascades) {
   const sorted = [...cascades].sort((a, b) => {
     const aStatus = getOverallStatus(a.cascade, today);
     const bStatus = getOverallStatus(b.cascade, today);
-    const priority = { overdue: 0, active: 1, __app_completed: 2, upcoming: 3 };
+    const priority = { overdue: 0, active: 1, completed: 2, upcoming: 3 };
     const aP = priority[aStatus] ?? 3;
     const bP = priority[bStatus] ?? 3;
     if (aP !== bP) return aP - bP;
@@ -1034,8 +1268,8 @@ function renderList(cascades) {
   for (const cascade of sorted) {
     const item = document.createElement('article');
     item.className = 'cascade-item';
-    const __app_status = getOverallStatus(cascade.cascade, today);
-    if (__app_status === 'overdue') item.classList.add('overdue');
+    const status = getOverallStatus(cascade.cascade, today);
+    if (status === 'overdue') item.classList.add('overdue');
     item.innerHTML = renderCascadeCard(cascade, today);
     list.append(item);
   }
@@ -1057,7 +1291,31 @@ function selectCascade(id) {
   if (!cascade) return;
   const today = new Date().toISOString().slice(0, 10);
   timelinePanel.replaceChildren();
-  timelinePanel.append(renderTimeline(cascade.cascade, today));
+  const editor = document.createElement('form');
+  const heading = document.createElement('h3');
+  heading.textContent = 'Record dates as events occur';
+  editor.append(heading);
+  const help = document.createElement('p');
+  help.textContent = 'Leave unknown dates empty. Saved dates are kept on this device. Calculations depend on the exact event and may have exceptions.';
+  editor.append(help);
+  for (const field of getEventFields(cascade.templateId)) {
+    const label = document.createElement('label'); label.textContent = field.label;
+    const input = document.createElement('input'); input.type = 'date'; input.name = field.id;
+    input.value = cascade.events?.[field.id] || ''; label.append(input); editor.append(label);
+  }
+  const save = document.createElement('button'); save.type = 'submit'; save.textContent = 'Save event dates'; editor.append(save);
+  editor.addEventListener('submit', event => {
+    event.preventDefault();
+    const dates = Object.fromEntries(new FormData(editor).entries());
+    let steps;
+    try { steps = buildCascade(cascade.templateId, cascade.startDate, dates); }
+    catch (error) { statusEl.textContent = `Could not save: ${error.message}`; return; }
+    const all = loadAll(); const index = all.findIndex(item => item.id === id);
+    if (index < 0) return;
+    all[index] = { ...all[index], events: dates, cascade: steps, schemaVersion: 2 };
+    saveAll(all); statusEl.textContent = 'Event dates saved locally.'; renderAll();
+  });
+  timelinePanel.append(editor, renderTimeline(cascade.cascade, today));
   renderList(cascades);
 }
 
@@ -1079,8 +1337,8 @@ function renderAll() {
   if (activeId) selectCascade(activeId);
 }
 
-function handleBuild(__app_event) {
-  __app_event.preventDefault();
+function handleBuild(event) {
+  event.preventDefault();
   const data = Object.fromEntries(new FormData(form).entries());
   if (!data.startDate) {
     statusEl.textContent = 'Select a start date before building.';
@@ -1101,7 +1359,8 @@ function handleBuild(__app_event) {
     templateId: data.template,
     name: data.cascadeName || '',
     startDate: data.startDate,
-    cascade
+    cascade,
+    schemaVersion: 2
   };
 
   const cascades = loadAll();
@@ -1122,34 +1381,18 @@ function handleExport(format) {
   }
 
   if (format === 'ics') {
-    const allEvents = [];
-    for (const c of cascades) {
-      for (const step of c.cascade) {
-        const __app_event = buildICS(step.name, step.__app_deadline, step.description);
-        if (__app_event) allEvents.push(__app_event);
-      }
-    }
-    if (allEvents.length === 0) {
-      statusEl.textContent = 'No events to export.';
-      return;
-    }
-    const ics = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Open Access UK//Deadline Cascade//EN',
-      ...allEvents,
-      'END:VCALENDAR'
-    ].join('\r\n');
+    const ics = exportCascadeICS(cascades.flatMap(c => c.cascade));
+    if (!ics || !ics.includes('BEGIN:VEVENT')) { statusEl.textContent = 'No dated reminders to export.'; return; }
     downloadText(ics, 'deadline-cascade.ics', 'text/calendar');
   } else if (format === 'csv') {
-    const headers = ['cascade', 'step', '__app_deadline', 'description', 'workingDays'];
+    const headers = ['cascade', 'step', 'deadline', 'description', 'workingDays'];
     const rows = [];
     for (const c of cascades) {
       for (const step of c.cascade) {
         rows.push([
           csvField(c.name || templateLabel(c.templateId)),
           csvField(step.name),
-          step.__app_deadline,
+          step.deadline,
           csvField(step.description),
           step.workingDays ? 'yes' : 'no'
         ]);
@@ -1181,18 +1424,18 @@ function downloadText(text, filename, mimeType) {
   statusEl.textContent = `Downloaded ${filename}. Nothing was sent to a server.`;
 }
 
-function handleImport(__app_event) {
-  const file = __app_event.target.files?.[0];
+function handleImport(event) {
+  const file = event.target.files?.[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
     try {
       const parsed = JSON.parse(reader.result);
-      if (!Array.isArray(parsed)) throw new Error('not a list');
+      if (!Array.isArray(parsed) || parsed.some(r => !r || typeof r.id !== 'string' || !Array.isArray(r.cascade))) throw new Error('invalid cascade list');
       const existing = loadAll();
       const merged = [...existing];
       for (const item of parsed) {
-        if (!merged.find((e) => e.id === item.id)) merged.push(item);
+        if (!merged.find((e) => e.id === item.id)) merged.push(migrateCascadeRecord(item));
       }
       saveAll(merged);
       statusEl.textContent = `Imported ${parsed.length} cascade(s) locally.`;

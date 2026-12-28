@@ -136,10 +136,9 @@ def main():
                         assert p and json.loads(Path(p).read_text()),"empty or invalid export"
                         r["json_export"]="passed"
                     if app=="deadline-cascade":
-                        with page.expect_download(timeout=5000) as download:page.locator("#exportIcs").click()
-                        ics=Path(download.value.path()).read_text()
-                        assert ics.count("BEGIN:VCALENDAR")==ics.count("END:VCALENDAR")==1 and "BEGIN:VEVENT" in ics
-                        r["ics_export"]="passed"
+                        page.locator("#exportIcs").click()
+                        assert "No dated reminders" in page.locator("#form-status").inner_text()
+                        r["ics_export"]="empty timeline correctly withheld"
                     r["light_record_a11y"]=audit(page,a.axe)
                     # Theme toggle proves app JS runs and persists independently.
                     toggle=page.locator("#theme-toggle")

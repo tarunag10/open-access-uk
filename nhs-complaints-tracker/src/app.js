@@ -424,7 +424,7 @@ return { loadBankHolidays, LAW_CHANGE_RULES, addWorkingDays, addMonthsCorrespond
 
 // ===== shared/complaints/index.mjs =====
 const __oa_mod_0 = (() => {
-const { addWorkingDays } = __oa_mod_1;
+const { addWorkingDays, parseLocalDate, loadBankHolidays, coversHolidayYears } = __oa_mod_1;
 
 
 const NHS_STAGES = [
@@ -432,8 +432,6 @@ const NHS_STAGES = [
     id: 'pals',
     name: 'PALS (Patient Advice and Liaison Service)',
     description: 'Informal resolution through hospital PALS',
-    acknowledgementDays: 3,
-    responseWorkingDays: 25,
     source: 'nhs-england-complaints'
   },
   {
@@ -441,14 +439,12 @@ const NHS_STAGES = [
     name: 'Formal Complaint',
     description: 'Written formal complaint to the trust',
     acknowledgementDays: 3,
-    responseWorkingDays: 25,
     source: 'nhs-england-complaints'
   },
   {
     id: 'phso',
     name: 'Parliamentary and Health Service Ombudsman',
     description: 'Escalation to PHSO after trust responds',
-    deadlineMonths: 12,
     source: 'phso-complaints'
   }
 ];
@@ -504,33 +500,38 @@ function getNextStage(currentStage) {
   return NHS_STAGES[idx + 1].id;
 }
 
-function getDeadlineForStage(stageId, sentDate) {
-  const stage = NHS_STAGES.find((s) => s.id === stageId);
-  if (!stage || !sentDate) return null;
-
-  const result = { stageId, sentDate };
-
-  if (stage.acknowledgementDays) {
-    const ack = addWorkingDays(sentDate, stage.acknowledgementDays);
-    if (!ack) return null;
-    result.acknowledgementDate = ack;
-    result.acknowledgementDays = stage.acknowledgementDays;
+// Dates supplied here have distinct meanings: a sent date is not a receipt date.
+// This function applies only to formal NHS complaints in England.
+function getDeadlineForStage(stageId, receiptDate, options = {}) {
+  if (!VALID_STAGES.includes(stageId) || !parseLocalDate(receiptDate)) return null;
+  const result = { stageId, receiptDate };
+  if (stageId !== 'formal') return result;
+  const holidays = loadBankHolidays()['england-and-wales'];
+  const acknowledgementDate = addWorkingDays(receiptDate, 3, holidays);
+  if (coversHolidayYears(holidays, receiptDate, acknowledgementDate)) {
+    result.acknowledgementDate = acknowledgementDate;
+  } else {
+    result.acknowledgementUnavailable = 'Bank holiday coverage unavailable; check manually.';
   }
-
-  if (stage.responseWorkingDays) {
-    const resp = addWorkingDays(sentDate, stage.responseWorkingDays);
-    if (!resp) return null;
-    result.responseDate = resp;
-    result.responseWorkingDays = stage.responseWorkingDays;
+  result.sixMonthReviewDate = addMonths(receiptDate, 6);
+  if (options.responseTarget && parseLocalDate(options.responseTarget)) {
+    result.responseTarget = options.responseTarget;
   }
-
-  if (stage.deadlineMonths) {
-    const dl = addMonths(sentDate, stage.deadlineMonths);
-    if (!dl) return null;
-    result.deadlineDate = dl;
-    result.deadlineMonths = stage.deadlineMonths;
+  if (
+    options.extensionDate &&
+    options.extensionAgreedOn &&
+    parseLocalDate(options.extensionDate) &&
+    parseLocalDate(options.extensionAgreedOn) &&
+    options.extensionAgreedOn >= receiptDate &&
+    options.extensionAgreedOn < result.sixMonthReviewDate &&
+    options.extensionDate > result.sixMonthReviewDate
+  ) {
+    result.relevantPeriodEnd = options.extensionDate;
+  } else if (options.extensionDate || options.extensionAgreedOn) {
+    result.extensionNeedsReview = true;
+  } else {
+    result.relevantPeriodEnd = result.sixMonthReviewDate;
   }
-
   return result;
 }
 
@@ -651,22 +652,9 @@ function addWorkingDaysLocal(date, days) {
   return result;
 }
 
-function calculateDaysRemaining(sentDate, stageId, today = new Date()) {
-  const stage = getComplaintStages().find((s) => s.id === stageId);
-  if (!stage || !sentDate) return null;
-
-  const deadlineInfo = getDeadlineForStage(stageId, sentDate);
-  if (!deadlineInfo) return null;
-
-  let targetDate = null;
-  if (deadlineInfo.responseDate) {
-    targetDate = parseLocalDate(deadlineInfo.responseDate);
-  } else if (deadlineInfo.deadlineDate) {
-    targetDate = parseLocalDate(deadlineInfo.deadlineDate);
-  }
-
-  if (!targetDate) return null;
-
+function calculateDaysRemaining(receiptDate, stageId, today = new Date(), responseTarget = '') {
+  if (stageId !== 'formal' || !responseTarget || !parseLocalDate(responseTarget)) return null;
+  const targetDate = parseLocalDate(responseTarget);
   const today_ = new Date(today);
   today_.setHours(0, 0, 0, 0);
   return Math.round((targetDate - today_) / (1000 * 60 * 60 * 24));
@@ -702,16 +690,23 @@ function renderTimeline(complaint) {
 
 function renderComplaintCard(complaint) {
   const stage = getComplaintStages().find((s) => s.id === complaint.stage);
-  const days = calculateDaysRemaining(complaint.sentDate, complaint.stage);
+  const days = calculateDaysRemaining(
+    complaint.receiptDate,
+    complaint.stage,
+    new Date(),
+    complaint.finalResponseDate ? '' : complaint.responseTarget
+  );
 
-  let deadlineText = 'Add a sent date to see the deadline.';
+  let deadlineText = complaint.finalResponseDate
+    ? 'Final response recorded.'
+    : 'No response target recorded. There is no general fixed NHS response period.';
   if (days !== null) {
     if (days < 0) {
-      deadlineText = `Overdue by ${Math.abs(days)} day(s). Consider escalating.`;
+      deadlineText = `Response target passed ${Math.abs(days)} day(s) ago. Ask for an update or contact the ombudsman for guidance.`;
     } else if (days === 0) {
-      deadlineText = 'Deadline is today.';
+      deadlineText = 'Recorded response target is today.';
     } else {
-      deadlineText = `${days} day(s) remaining.`;
+      deadlineText = `${days} day(s) until the recorded response target.`;
     }
   }
 
@@ -741,8 +736,8 @@ function renderComplaints(complaints, container) {
     return;
   }
   const sorted = [...complaints].sort((a, b) => {
-    const aDays = calculateDaysRemaining(a.sentDate, a.stage);
-    const bDays = calculateDaysRemaining(b.sentDate, b.stage);
+    const aDays = calculateDaysRemaining(a.receiptDate, a.stage, new Date(), a.responseTarget);
+    const bDays = calculateDaysRemaining(b.receiptDate, b.stage, new Date(), b.responseTarget);
     const aOverdue = aDays !== null && aDays < 0 ? 0 : 1;
     const bOverdue = bDays !== null && bDays < 0 ? 0 : 1;
     if (aOverdue !== bOverdue) return aOverdue - bOverdue;
@@ -752,7 +747,12 @@ function renderComplaints(complaints, container) {
   for (const complaint of sorted) {
     const item = document.createElement('article');
     item.className = 'complaint-item';
-    const days = calculateDaysRemaining(complaint.sentDate, complaint.stage);
+    const days = calculateDaysRemaining(
+      complaint.receiptDate,
+      complaint.stage,
+      new Date(),
+      complaint.finalResponseDate ? '' : complaint.responseTarget
+    );
     if (days !== null && days < 0) item.classList.add('overdue');
     item.innerHTML = renderComplaintCard(complaint);
     container.append(item);
@@ -818,9 +818,9 @@ function values() {
 function renderSummary(complaints) {
   const total = complaints.length;
   const open = complaints.filter((c) => c.status === 'open').length;
-  const pals = complaints.filter((c) => c.__app_stage === 'pals').length;
-  const formal = complaints.filter((c) => c.__app_stage === 'formal').length;
-  const phso = complaints.filter((c) => c.__app_stage === 'phso').length;
+  const pals = complaints.filter((c) => c.stage === 'pals').length;
+  const formal = complaints.filter((c) => c.stage === 'formal').length;
+  const phso = complaints.filter((c) => c.stage === 'phso').length;
 
   const cards = [
     { label: 'Total complaints', value: total, tone: 'default' },
@@ -845,7 +845,7 @@ function renderSummary(complaints) {
     })
   );
 
-  const breakdownPanel = document.querySelector('#__app_stage-breakdown');
+  const breakdownPanel = document.querySelector('#stage-breakdown');
   if (breakdownPanel) {
     breakdownPanel.replaceChildren(
       ...NHS_STAGES.map((s) => {
@@ -854,7 +854,7 @@ function renderSummary(complaints) {
         const label = document.createElement('span');
         label.textContent = s.name;
         const value = document.createElement('span');
-        value.textContent = complaints.filter((c) => c.__app_stage === s.id).length;
+        value.textContent = complaints.filter((c) => c.stage === s.id).length;
         row.append(label, value);
         return row;
       })
@@ -887,16 +887,16 @@ function selectComplaint(id) {
 
 function renderDetail(complaint) {
   detailContent.replaceChildren();
-  const __app_stage = NHS_STAGES.find((s) => s.id === complaint.__app_stage);
-  const days = calculateDaysRemaining(complaint.sentDate, complaint.__app_stage);
+  const stage = NHS_STAGES.find((s) => s.id === complaint.stage);
+  const days = calculateDaysRemaining(complaint.receiptDate, complaint.stage, new Date(), complaint.finalResponseDate ? '' : complaint.responseTarget);
   const orgType = ORGANISATION_TYPES.find((t) => t.value === complaint.organisationType);
 
   const header = document.createElement('div');
   const title = document.createElement('h2');
   title.textContent = complaint.trustName || 'Untitled complaint';
   const status = document.createElement('span');
-  status.className = `status-pill __app_stage-${complaint.__app_stage}`;
-  status.textContent = __app_stage ? __app_stage.name : complaint.__app_stage;
+  status.className = `status-pill stage-${complaint.stage}`;
+  status.textContent = stage ? stage.name : complaint.stage;
   header.append(title, status);
 
   const grid = document.createElement('dl');
@@ -906,13 +906,18 @@ function renderDetail(complaint) {
     ['Description', complaint.description || 'Not specified'],
     ['Reference', complaint.reference || 'Not provided'],
     ['Sent date', complaint.sentDate || 'Not recorded'],
-    ['Response date', complaint.responseDate || 'Not recorded'],
+    ['Formal complaint received', complaint.receiptDate || 'Not confirmed'],
+    ['Agreed or notified response date', complaint.responseTarget || 'Not recorded'],
+    ['Personal reminder (not a legal deadline)', complaint.reminderDate || 'Not recorded'],
+    ['Final response received', complaint.finalResponseDate || 'Not recorded'],
+    ['Formal acknowledgement by', (complaint.stage === 'formal' && getDeadlineForStage('formal', complaint.receiptDate)?.acknowledgementDate) || 'Not calculated; check receipt date and bank holiday coverage'],
+    ['Delay notification trigger', complaint.finalResponseDate ? 'Final response recorded' : (complaint.stage === 'formal' && getDeadlineForStage('formal', complaint.receiptDate, complaint)?.relevantPeriodEnd) || 'Not calculated; check receipt and extension details'],
     [
       'Deadline',
       days === null
-        ? 'Add a sent date'
+        ? 'No agreed or notified response date recorded'
         : days < 0
-          ? `Overdue by ${Math.abs(days)} day(s)`
+          ? `Response target passed ${Math.abs(days)} day(s) ago`
           : `${days} day(s) remaining`
     ],
     ['Created', new Date(complaint.createdAt).toLocaleString()]
@@ -925,6 +930,33 @@ function renderDetail(complaint) {
     grid.append(dt, dd);
   }
 
+  const dateEditor = document.createElement('form');
+  const dateHeading = document.createElement('h3');
+  dateHeading.textContent = 'Update confirmed formal complaint dates';
+  dateEditor.append(dateHeading);
+  for (const [key, labelText] of [
+    ['receiptDate', 'Date received by organisation'], ['responseTarget', 'Agreed or notified response date'],
+    ['extensionDate', 'Longer relevant period end'], ['extensionAgreedOn', 'Date longer period was agreed'],
+    ['reminderDate', 'Personal follow-up reminder (not a legal deadline)'],
+    ['finalResponseDate', 'Final response received']
+  ]) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement('input');
+    input.type = 'date'; input.name = key; input.value = complaint[key] || '';
+    label.append(input); dateEditor.append(label);
+  }
+  const saveDates = document.createElement('button');
+  saveDates.type = 'submit'; saveDates.textContent = 'Save dates'; dateEditor.append(saveDates);
+  dateEditor.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const dates = Object.fromEntries(new FormData(dateEditor).entries());
+    const all = loadAll();
+    const index = all.findIndex(c => c.id === complaint.id);
+    if (index < 0) return;
+    all[index] = { ...all[index], ...dates, updatedAt: new Date().toISOString() };
+    saveAll(all); statusEl.textContent = 'Complaint dates saved locally.'; renderAll();
+  });
   const timelineSection = document.createElement('section');
   const timelineHeading = document.createElement('h3');
   timelineHeading.textContent = 'Complaint timeline';
@@ -953,24 +985,24 @@ function renderDetail(complaint) {
   const stageForm = document.createElement('div');
   stageForm.className = 'status-form';
   const stageLabel = document.createElement('label');
-  stageLabel.htmlFor = 'detail-__app_stage';
-  stageLabel.textContent = 'Update __app_stage';
+  stageLabel.htmlFor = 'detail-stage';
+  stageLabel.textContent = 'Update stage';
   const stageSelect = document.createElement('select');
-  stageSelect.id = 'detail-__app_stage';
+  stageSelect.id = 'detail-stage';
   for (const s of NHS_STAGES) {
     const opt = document.createElement('option');
     opt.value = s.id;
     opt.textContent = s.name;
     stageSelect.append(opt);
   }
-  stageSelect.value = complaint.__app_stage;
+  stageSelect.value = complaint.stage;
   stageSelect.addEventListener('change', () => updateStage(complaint.id, stageSelect.value));
   stageForm.append(stageLabel, stageSelect);
 
-  const nextStage = getNextStage(complaint.__app_stage);
+  const nextStage = getNextStage(complaint.stage);
   const advanceBtn = document.createElement('button');
   advanceBtn.type = 'button';
-  advanceBtn.textContent = nextStage ? `Advance to ${stageName(nextStage)}` : 'Final __app_stage reached';
+  advanceBtn.textContent = nextStage ? `Advance to ${stageName(nextStage)}` : 'Final stage reached';
   advanceBtn.disabled = !nextStage;
   advanceBtn.addEventListener('click', () => {
     if (nextStage) updateStage(complaint.id, nextStage);
@@ -1001,7 +1033,7 @@ function renderDetail(complaint) {
   );
 
   actions.append(stageForm, advanceBtn, copySummary, copyPalsLetter, copyPhsoLetter);
-  detailContent.append(header, grid, timelineSection, notesSection, summarySection, actions);
+  detailContent.append(header, grid, dateEditor, timelineSection, notesSection, summarySection, actions);
 }
 
 function buildPalsLetter(complaint) {
@@ -1043,7 +1075,7 @@ function buildPhsoLetter(complaint) {
     `Trust: ${complaint.trustName || 'Not specified'}`,
     `Original complaint date: ${complaint.sentDate || 'Not recorded'}`,
     `Trust reference: ${complaint.reference || 'Not provided'}`,
-    `Current __app_stage: ${stageName(complaint.__app_stage)}`,
+    `Current stage: ${stageName(complaint.stage)}`,
     '',
     `Summary of the complaint:`,
     complaint.description || '[Description of complaint]',
@@ -1059,13 +1091,13 @@ function buildPhsoLetter(complaint) {
   return body.join('\n');
 }
 
-function updateStage(id, __app_stage) {
+function updateStage(id, stage) {
   const complaints = loadAll();
-  const __app_idx = complaints.findIndex((c) => c.id === id);
-  if (__app_idx === -1) return;
-  complaints[__app_idx] = { ...complaints[__app_idx], __app_stage, updatedAt: new Date().toISOString() };
+  const idx = complaints.findIndex((c) => c.id === id);
+  if (idx === -1) return;
+  complaints[idx] = { ...complaints[idx], stage, updatedAt: new Date().toISOString() };
   saveAll(complaints);
-  statusEl.textContent = `Stage updated to ${stageName(__app_stage)}.`;
+  statusEl.textContent = `Stage updated to ${stageName(stage)}.`;
   renderAll();
 }
 
@@ -1152,8 +1184,14 @@ function handleAdd(event) {
     patientName: data.organisationName,
     trustName: data.organisationName,
     organisationType: data.organisationType,
-    __app_stage: data.__app_stage,
+    stage: data.stage,
     sentDate: data.sentDate,
+    receiptDate: data.receiptDate,
+    responseTarget: data.responseTarget,
+    extensionDate: data.extensionDate,
+    extensionAgreedOn: data.extensionAgreedOn,
+    finalResponseDate: data.finalResponseDate,
+    reminderDate: data.reminderDate,
     reference: data.reference,
     description: data.description,
     notes: data.description,
@@ -1181,7 +1219,7 @@ function handleExport(format) {
       'id',
       'trustName',
       'organisationType',
-      '__app_stage',
+      'stage',
       'sentDate',
       'reference',
       'status',
@@ -1191,7 +1229,7 @@ function handleExport(format) {
       c.id,
       csvField(c.trustName),
       c.organisationType || '',
-      c.__app_stage,
+      c.stage,
       c.sentDate,
       csvField(c.reference),
       c.status,
@@ -1201,7 +1239,7 @@ function handleExport(format) {
     downloadText(csv, 'nhs-complaints.csv', 'text/csv');
   } else {
     downloadText(
-      serializeComplaints(complaints.map((c) => createComplaintRecord(c))),
+      serializeComplaints(complaints),
       'nhs-complaints.json',
       'application/json'
     );
@@ -1222,16 +1260,17 @@ function handleImport(event) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const __app_parsed = JSON.parse(reader.result);
-      if (!Array.isArray(__app_parsed)) throw new Error('not a list');
+      const parsed = JSON.parse(reader.result);
+      if (!Array.isArray(parsed)) throw new Error('not a list');
       const existing = loadAll();
       const merged = [...existing];
-      for (const item of __app_parsed) {
-        const c = createComplaintRecord(item);
+      for (const item of parsed) {
+        const c = item;
+        if (!c || typeof c.id !== 'string' || !c.patientName) throw new Error('invalid complaint');
         if (!merged.find((e) => e.id === c.id)) merged.push(c);
       }
       saveAll(merged);
-      statusEl.textContent = `Imported ${__app_parsed.length} complaint(s) locally.`;
+      statusEl.textContent = `Imported ${parsed.length} complaint(s) locally.`;
       renderAll();
     } catch {
       statusEl.textContent = 'Could not import file. Expected a JSON list of complaints.';
