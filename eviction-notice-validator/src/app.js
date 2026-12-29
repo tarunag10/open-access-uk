@@ -37,17 +37,9 @@ function checkPrsDatabaseDuty({ region, date, entries }) {
 return { PRS_DATABASE_REGIONS, checkPrsDatabaseDuty };
 })();
 
-// ===== shared/deadlines/working-days.mjs =====
-const __oa_mod_3 = (() => {
-/**
- * Working-day arithmetic shared by the Node deadline engine and browser tools.
- *
- * Kept free of filesystem access: callers pass the bank-holiday set to apply,
- * so the same code runs under Node, in the tests and inside the case-builder
- * bundle. An absent set counts weekends only. The coverage helpers let callers
- * spot years the set has no dates for.
- */
-
+// ===== shared/eviction/dates.mjs =====
+const __oa_mod_1 = (() => {
+// Browser-safe civil date helpers. Kept equivalent to shared/deadlines helpers.
 function parseLocalDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
@@ -66,401 +58,17 @@ function parseLocalDate(value) {
 
 function toLocalDateString(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  const y = date.getUTCFullYear();
-  const m = date.getUTCMonth();
-  const d = date.getUTCDate();
+  const y = date.getUTCFullYear ? date.getUTCFullYear() : date.getFullYear();
+  const m = date.getUTCMonth ? date.getUTCMonth() : date.getMonth();
+  const d = date.getUTCDate ? date.getUTCDate() : date.getDate();
   return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
 }
-
-// First and last dates in the set, or null when it holds none.
-function holidayCoverage(bankHolidays) {
-  if (!bankHolidays || bankHolidays.size === 0) return null;
-  let first = '';
-  let last = '';
-  for (const value of bankHolidays) {
-    const date = String(value);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
-    if (!first || date < first) first = date;
-    if (!last || date > last) last = date;
-  }
-  return first ? { first, last } : null;
-}
-
-// True when the set holds dates for every year between two dates. The GOV.UK
-// records list each covered year in full, so a year counts as known.
-function coversHolidayYears(bankHolidays, from, to) {
-  const coverage = holidayCoverage(bankHolidays);
-  if (!coverage) return false;
-  const fromYear = Number(String(from).slice(0, 4));
-  const toYear = Number(String(to).slice(0, 4));
-  if (!fromYear || !toYear) return false;
-  return (
-    fromYear >= Number(coverage.first.slice(0, 4)) && toYear <= Number(coverage.last.slice(0, 4))
-  );
-}
-
-function isWorkingDay(date, bankHolidays) {
-  const day = date.getUTCDay();
-  if (day === 0 || day === 6) return false;
-  if (!bankHolidays) return true;
-  return !bankHolidays.has(toLocalDateString(date));
-}
-
-function addWorkingDays(value, days, bankHolidays) {
-  let date;
-  if (typeof value === 'string') {
-    date = parseLocalDate(value);
-    if (!date) return null;
-  } else {
-    date = value instanceof Date ? new Date(value.getTime()) : null;
-  }
-  if (!date) return null;
-
-  let remaining = Number(days);
-  if (remaining < 0) {
-    while (remaining < 0) {
-      date.setUTCDate(date.getUTCDate() - 1);
-      if (isWorkingDay(date, bankHolidays)) remaining += 1;
-    }
-    return toLocalDateString(date);
-  }
-
-  while (remaining > 0) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    if (isWorkingDay(date, bankHolidays)) remaining -= 1;
-  }
-  return toLocalDateString(date);
-}
-return { parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears, isWorkingDay, addWorkingDays };
-})();
-
-// ===== shared/deadlines/index.mjs =====
-const __oa_mod_2 = (() => {
-const { readFileSync, existsSync } = { readFileSync: () => { throw new Error("fs unavailable in browser"); }, existsSync: () => false };
-const { join, dirname } = { join: (...parts) => parts.filter(Boolean).join('/').replace(/\/+/g, '/'), dirname: (value) => String(value).replace(/\/[^/]*$/, '') };
-const { fileURLToPath } = { fileURLToPath: (value) => String(value).replace(/^file:\/\//, '') };
-const { addWorkingDays: addWorkingDaysWithHolidays, coversHolidayYears, holidayCoverage, parseLocalDate, toLocalDateString } = __oa_mod_3;
-/**
- * Deadline calculation engine for UK public-law, complaint, and tribunal time limits.
- *
- * Bank holidays sourced from data/generated/bank-holidays.json (ingested from GOV.UK).
- * Law-change scheduling: rules carry valid_from/valid_until for automatic transitions.
- */
-
-
-
-
-
-
-// Resolved lazily so the same module runs in the browser bundle, where the
-// node imports above are stripped by scripts/bundle-tool.mjs.
-const root = (() => {
-  if (
-    typeof join !== 'function' ||
-    typeof dirname !== 'function' ||
-    typeof fileURLToPath !== 'function'
-  ) {
-    return '';
-  }
-  try {
-    return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  } catch {
-    return '';
-  }
-})();
-
-// Date parsing, formatting and holiday coverage are shared with the browser bundle.
-
-
-// ---------------------------------------------------------------------------
-// Bank holidays — loaded from generated data, with static fallback
-// ---------------------------------------------------------------------------
-
-function loadBankHolidays() {
-  if (root) {
-    try {
-      const filePath = join(root, 'data', 'generated', 'bank-holidays.json');
-      if (existsSync(filePath)) {
-        const raw = readFileSync(filePath, 'utf8');
-        const data = JSON.parse(raw);
-        const result = {};
-        for (const record of data.records) {
-          result[record.jurisdiction] = new Set(record.dates);
-        }
-        return result;
-      }
-    } catch {
-      // fall through to fallback
-    }
-  }
-  const staticEW = new Set([
-    '2024-01-01',
-    '2024-03-29',
-    '2024-04-01',
-    '2024-05-06',
-    '2024-05-27',
-    '2024-08-26',
-    '2024-12-25',
-    '2024-12-26',
-    '2025-01-01',
-    '2025-04-18',
-    '2025-04-21',
-    '2025-05-05',
-    '2025-05-26',
-    '2025-08-25',
-    '2025-12-25',
-    '2025-12-26',
-    '2026-01-01',
-    '2026-04-03',
-    '2026-04-06',
-    '2026-05-04',
-    '2026-05-25',
-    '2026-08-31',
-    '2026-12-25',
-    '2026-12-28',
-    '2027-01-01',
-    '2027-03-26',
-    '2027-03-29',
-    '2027-05-03',
-    '2027-05-31',
-    '2027-08-30',
-    '2027-12-27',
-    '2027-12-28',
-    '2028-01-03',
-    '2028-04-14',
-    '2028-04-17',
-    '2028-05-01',
-    '2028-05-29',
-    '2028-08-28',
-    '2028-12-25',
-    '2028-12-26',
-    '2029-01-01',
-    '2029-03-30',
-    '2029-04-02',
-    '2029-05-07',
-    '2029-05-28',
-    '2029-08-27',
-    '2029-12-25',
-    '2029-12-26'
-  ]);
-  return {
-    'england-and-wales': staticEW,
-    scotland: staticEW,
-    'northern-ireland': staticEW
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Law-change scheduled rules
-// ---------------------------------------------------------------------------
-
-const LAW_CHANGE_RULES = [
-  {
-    id: 'et-claim-limit-3m',
-    name: 'Employment Tribunal claim limit (current: 3 months less one day)',
-    months: 3,
-    day_type: 'calendar',
-    valid_until: '2026-09-30',
-    conservative_note:
-      'Deadline is "3 months less one day" from the effective date of termination. ACAS Early Conciliation pauses the clock (up to 12 weeks since 1 Dec 2025). From October 2026, the limit extends to 6 months for most claims.',
-    explanation:
-      'Employment Rights Act 1996 s.111: claim must be presented before the end of 3 months beginning with EDT, less one day.'
-  },
-  {
-    id: 'et-claim-limit-6m',
-    name: 'Employment Tribunal claim limit (from October 2026: 6 months)',
-    months: 6,
-    day_type: 'calendar',
-    valid_from: '2026-10-01',
-    conservative_note:
-      'New 6-month limit under ERA 2025 for most claims with a relevant date on or after 1 October 2026. Transitional and claim-specific exceptions apply; verify the claim type, jurisdiction and current guidance.',
-    explanation:
-      'Employment Rights Act 2025 extends the unfair dismissal time limit from 3 months to 6 months for most claim types.',
-    provisional: true
-  }
-];
-
-// ---------------------------------------------------------------------------
-// Working day helpers
-// ---------------------------------------------------------------------------
-
-// Holiday-aware arithmetic lives in working-days.mjs so the browser bundle can
-// inline it; this wrapper keeps the Node default of the repo's generated data.
-function addWorkingDays(value, days, bankHolidays) {
-  if (!bankHolidays) {
-    const all = loadBankHolidays();
-    bankHolidays = all['england-and-wales'] || new Set();
-  }
-  return addWorkingDaysWithHolidays(value, days, bankHolidays);
-}
-
-function addMonthsCorresponding(date, months) {
-  const result = new Date(date.getTime());
-  const targetMonth = result.getUTCMonth() + Number(months);
-  result.setUTCMonth(targetMonth);
-  if (result.getUTCMonth() !== ((targetMonth % 12) + 12) % 12) {
-    result.setUTCDate(0);
-  }
-  return result;
-}
-
-// ---------------------------------------------------------------------------
-// Main deadline calculator
-// ---------------------------------------------------------------------------
-
-function calculateDeadline(startDate, rule, jurisdiction) {
-  const date = parseLocalDate(startDate);
-  if (!date || !rule) return null;
-
-  const today = toLocalDateString(new Date());
-
-  if (rule.valid_until && today > rule.valid_until) {
-    return {
-      ruleId: rule.id,
-      targetDate: null,
-      explanation: rule.explanation,
-      conservative_note:
-        rule.conservative_note || 'This time limit may have changed. Check current legislation.',
-      expired: true
-    };
-  }
-
-  if (rule.valid_from && today < rule.valid_from) {
-    return {
-      ruleId: rule.id,
-      targetDate: null,
-      explanation: `This new time limit takes effect from ${rule.valid_from}. Until then, the previous limit applies.`,
-      conservative_note: rule.conservative_note,
-      not_yet_effective: true,
-      effective_from: rule.valid_from
-    };
-  }
-
-  let bankHolidays;
-  if (rule.day_type === 'working') {
-    const all = loadBankHolidays();
-    const jKey =
-      jurisdiction === 'scotland'
-        ? 'scotland'
-        : jurisdiction === 'northern-ireland'
-          ? 'northern-ireland'
-          : 'england-and-wales';
-    bankHolidays = all[jKey] || all['england-and-wales'];
-  }
-
-  if (rule.days && rule.day_type === 'working') {
-    return removeUndefined({
-      ruleId: rule.id,
-      targetDate: addWorkingDays(startDate, Number(rule.days), bankHolidays),
-      explanation: rule.explanation,
-      conservative_note: rule.conservative_note
-    });
-  }
-
-  let result = new Date(date.getTime());
-  if (rule.days) result.setUTCDate(result.getUTCDate() + Number(rule.days));
-  if (rule.weeks) result.setUTCDate(result.getUTCDate() + Number(rule.weeks) * 7);
-  if (rule.months) result = addMonthsCorresponding(result, rule.months);
-
-  return removeUndefined({
-    ruleId: rule.id,
-    targetDate: toLocalDateString(result),
-    explanation: rule.explanation,
-    conservative_note: rule.conservative_note
-  });
-}
-
-function removeUndefined(obj) {
-  const result = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) result[key] = value;
-  }
-  return result;
-}
-
-function calculateETDeadline(effectiveDateOfTermination, earlyConciliationDays = 0) {
-  const date = parseLocalDate(effectiveDateOfTermination);
-  if (!date) return null;
-
-  const sixMonthRule = LAW_CHANGE_RULES.find((r) => r.id === 'et-claim-limit-6m');
-  const relevantDate = toLocalDateString(date);
-  const useSixMonth = sixMonthRule && relevantDate >= sixMonthRule.valid_from;
-
-  const months = useSixMonth ? 6 : 3;
-  const deadline = addMonthsCorresponding(date, months);
-  deadline.setUTCDate(deadline.getUTCDate() - 1);
-
-  if (earlyConciliationDays > 0) {
-    deadline.setUTCDate(deadline.getUTCDate() + Number(earlyConciliationDays));
-  }
-
-  return {
-    targetDate: toLocalDateString(deadline),
-    months,
-    earlyConciliationDays,
-    note: useSixMonth
-      ? '6-month limit under ERA 2025 (from October 2026). Check if a 3-month limit applies to your claim type.'
-      : '3 months less one day from effective date of termination. ACAS Early Conciliation pauses the clock.'
-  };
-}
-
-function formatDateForDisplay(value) {
-  const date = value instanceof Date ? value : parseLocalDate(value);
-  if (!date) return 'No date set';
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC'
-  }).format(date);
-}
-
-function slug(value, fallback = 'deadline') {
-  const text = String(value || fallback)
-    .toLowerCase()
-    .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .replace(/-{2,}/g, '-');
-  return text || fallback;
-}
-
-function buildICS(title, dateStr, description = '') {
-  const d = parseLocalDate(dateStr);
-  if (!d) return '';
-  const y = d.getUTCFullYear();
-  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(d.getUTCDate()).padStart(2, '0');
-  const dt = `${y}${m}${day}`;
-  const safeTitle = title || 'Follow-up';
-  const safeDesc =
-    (description || 'Open Access UK deadline') +
-    ' (Generated locally. Nothing was sent to a server.)';
-  const escapeText = (value) =>
-    String(value)
-      .replace(/\\/g, '\\\\')
-      .replace(/\r\n|\r|\n/g, '\\n')
-      .replace(/,/g, '\\,')
-      .replace(/;/g, '\\;');
-  return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Open Access UK//Deadline//EN',
-    'BEGIN:VEVENT',
-    `UID:${dt}-${slug(safeTitle)}@open-access-uk`,
-    `DTSTART;VALUE=DATE:${dt}`,
-    `SUMMARY:${escapeText(safeTitle)}`,
-    `DESCRIPTION:${escapeText(safeDesc)}`,
-    'END:VEVENT',
-    'END:VCALENDAR'
-  ].join('\r\n');
-}
-return { loadBankHolidays, LAW_CHANGE_RULES, addWorkingDays, addMonthsCorresponding, calculateDeadline, calculateETDeadline, formatDateForDisplay, buildICS, parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears, root, removeUndefined, slug };
+return { parseLocalDate, toLocalDateString };
 })();
 
 // ===== shared/eviction/index.mjs =====
-const __oa_mod_1 = (() => {
-const { parseLocalDate, toLocalDateString } = __oa_mod_2;
+const __oa_mod_2 = (() => {
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
 /**
  * Eviction notice validation — England.
  * Section 21 abolished 1 May 2026 (Renters' Rights Act 2025).
@@ -485,7 +93,7 @@ const NOTICE_TYPES = [
     noticeDays: 62,
     noticePeriodText: '2 calendar months',
     description:
-      "Abolished in England on 1 May 2026 by the Renters' Rights Act 2025. Cannot be served on any tenancy after that date.",
+      "Abolished in England on 1 May 2026 by the Renters' Rights Act 2025. Cannot be served on an in-scope private assured tenancy after that date.",
     source: 'housing-act-1988-s21',
     abolished: true,
     abolishedDate: '2026-05-01'
@@ -495,7 +103,7 @@ const NOTICE_TYPES = [
     name: 'Section 8 - Ground 8 (Mandatory)',
     noticeDays: 28,
     description:
-      'At least 2 months rent arrears at time of notice and at hearing (pre-RRA). RRA raised threshold to at least 3 months arrears.',
+      'Ground 8: from 1 May 2026, at least 3 months (monthly rent) or 13 weeks (weekly/fortnightly rent), at notice and hearing, excluding qualifying unpaid Universal Credit amounts.',
     source: 'housing-act-1988-s8'
   },
   {
@@ -524,7 +132,7 @@ const NOTICE_TYPES = [
     name: 'Section 8 - Ground 14',
     noticeDays: 0,
     description:
-      'Nuisance or anti-social behaviour — under pre-RRA law proceedings could commence immediately after notice; RRA retains immediacy.',
+      'Proceedings may start immediately after service. Under the revised rules, where only Grounds 7A and/or 14 are established, a possession order cannot take effect within 14 days beginning with service.',
     source: 'housing-act-1988-s8'
   },
   // RRA-introduced grounds (post-1 May 2026)
@@ -548,10 +156,10 @@ const NOTICE_TYPES = [
   },
   {
     id: 'rra-ground-serious-arrears',
-    name: 'RRA Ground — Serious Rent Arrears (3+ months)',
+    name: 'RRA Ground — Serious Rent Arrears',
     noticeDays: 28,
     description:
-      'Ground 8: at least 3 months’ rent arrears at notice and hearing. Four weeks’ notice.',
+      'Ground 8: at least 3 months (monthly rent) or 13 weeks (weekly/fortnightly rent) at notice and hearing, after qualifying Universal Credit deductions. Four weeks’ notice.',
     source: 'renters-rights-act-2025'
   }
 ];
@@ -562,7 +170,7 @@ const GROUNDS_OF_SECTION8 = [
     noticeDays: 28,
     type: 'mandatory',
     requirement:
-      'At least 3 months’ rent arrears at the notice date and hearing date for notices under the law in force from 1 May 2026. Earlier notices are subject to the former rules and transition limits.',
+      'From 1 May 2026: at least 3 months (monthly rent) or 13 weeks (weekly/fortnightly rent) at notice and hearing, after qualifying Universal Credit deductions. Earlier notices use former thresholds and transition limits.',
     source: 'housing-act-1988-s8'
   },
   {
@@ -591,7 +199,7 @@ const GROUNDS_OF_SECTION8 = [
     noticeDays: 0,
     type: 'discretionary',
     requirement:
-      'Nuisance or anti-social behaviour — proceedings may commence immediately after notice under pre-RRA and RRA law.',
+      'Proceedings may start immediately after service. The revised rules separately restrict when a possession order can take effect (14 days beginning with service where only Grounds 7A and/or 14 are established).',
     source: 'housing-act-1988-s8'
   },
   // RRA new grounds
@@ -615,7 +223,8 @@ const GROUNDS_OF_SECTION8 = [
     id: 'rra-ground-serious-arrears',
     noticeDays: 28,
     type: 'mandatory',
-    requirement: 'At least 3 months rent arrears at the notice date and hearing date.',
+    requirement:
+      'At least 3 months (monthly rent) or 13 weeks (weekly/fortnightly rent) at notice and hearing, after qualifying Universal Credit deductions.',
     source: 'renters-rights-act-2025'
   }
 ];
@@ -652,9 +261,9 @@ const DEPOSIT_PROTECTION_CHECKLIST = [
 /**
  * Checks whether a Section 21 notice is within the transition window.
  * Pre-1 May 2026: valid if served correctly.
- * 1 May – 31 July 2026: court proceedings may still be issued for
+ * 1 May – 31 July 2026: a court claim may still be requested for
  *   a pre-abolition S21 notice (served before 1 May).
- * Post-31 July 2026: no S21 notice can be enforced.
+ * After 31 July 2026, no new claim request; saved pending proceedings may continue.
  */
 function checkSection21Transition(noticeServedDate) {
   const served = parseLocalDate(noticeServedDate);
@@ -670,14 +279,14 @@ function checkSection21Transition(noticeServedDate) {
   if (served < commencement) {
     return {
       status: 'transition',
-      message: `This Section 21 notice was served before the law changed on 1 May 2026. It could only be used to start court proceedings by 31 July 2026. Existing proceedings started by that deadline may continue. Check the court record.`
+      message: `This Section 21 notice was served before the law changed on 1 May 2026. It could only be used to start court proceedings by 31 July 2026. A timely request to issue a claim may preserve pending proceedings. Check the notice’s own time limits and the court record.`
     };
   }
 
   if (served >= commencement && served <= courtDeadline) {
     return {
       status: 'critical',
-      message: `Section 21 was abolished on 1 May 2026. A notice served after abolition is invalid. If court proceedings were issued before 31 July 2026 on a pre-abolition notice, they may still proceed. Seek urgent advice from Shelter or a housing solicitor.`
+      message: `Section 21 was abolished on 1 May 2026. A notice served after abolition is invalid. A timely request to issue a claim on a pre-abolition notice may preserve pending proceedings. Seek urgent advice from Shelter or a housing solicitor.`
     };
   }
 
@@ -741,21 +350,30 @@ function validateSection21(data) {
     return { valid: false, errors, transition: null };
   }
 
+  if (data.tenancyType !== 'private-assured') {
+    errors.push(
+      'Confirm a private assured tenancy in England. PRP social housing and other or unknown tenancy types are outside this checklist.'
+    );
+    return { valid: false, errors, transition: null };
+  }
+  for (const key of ['noticeServedDate', 'possessionDate', 'claimRequestedDate']) {
+    if (data[key] && !parseLocalDate(data[key])) errors.push(`A valid ${key} is required.`);
+  }
   const transition = checkSection21Transition(data.noticeServedDate);
   if (transition.status === 'invalid' || transition.status === 'critical') {
     errors.push(transition.message);
     return { valid: false, errors, transition };
   }
 
-  if (!data.proceedingsIssuedDate) {
+  if (!data.claimRequestedDate) {
     errors.push(
-      'For a pre-1 May 2026 Section 21 notice, confirm whether court proceedings were issued by 31 July 2026.'
+      'For a pre-1 May 2026 Section 21 notice, confirm whether the court was requested to issue the claim by 31 July 2026.'
     );
-  } else if (data.proceedingsIssuedDate > SECTION_21_COURT_DEADLINE) {
+  } else if (data.claimRequestedDate > SECTION_21_COURT_DEADLINE) {
     errors.push('A Section 21 possession claim could not be started after 31 July 2026.');
-  } else if (data.possessionDate && data.proceedingsIssuedDate < data.possessionDate) {
+  } else if (data.possessionDate && data.claimRequestedDate < data.possessionDate) {
     errors.push(
-      'The Section 21 possession claim date is earlier than the date stated in the notice. Check the court record and notice.'
+      'The Section 21 claim request date is earlier than the date stated in the notice. Check the court record and notice.'
     );
   }
 
@@ -786,8 +404,68 @@ function validateSection21(data) {
 // Validation — Section 8 / RRA Grounds
 // ---------------------------------------------------------------------------
 
+// Money comparisons are in pence; blank/unknown inputs must not become zero.
+function pence(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+  const rounded = Math.round(value * 100);
+  return Number.isSafeInteger(rounded) && Math.abs(value * 100 - rounded) < 0.000001
+    ? rounded
+    : null;
+}
+
+function checkRentArrears(data, revised, errors) {
+  const frequency = data.rentFrequency;
+  if (!['monthly', 'weekly', 'fortnightly'].includes(frequency)) {
+    errors.push(
+      'Confirm whether rent is payable monthly, weekly or fortnightly. Other or unknown payment periods require specialist review.'
+    );
+    return;
+  }
+  const rent = pence(data.rentAmount);
+  if (rent === null || rent === 0) {
+    errors.push('Enter a positive rent amount per payment period, to the nearest penny.');
+    return;
+  }
+  const periods =
+    frequency === 'monthly'
+      ? revised
+        ? 3
+        : 2
+      : frequency === 'weekly'
+        ? revised
+          ? 13
+          : 8
+        : revised
+          ? 6.5
+          : 4;
+  const threshold = rent * periods;
+  const label = frequency === 'monthly' ? `${revised ? 3 : 2} months` : `${revised ? 13 : 8} weeks`;
+  for (const stage of ['Notice', 'Hearing']) {
+    const arrears = pence(data[`arrearsAmountAt${stage}`]);
+    const uc = revised ? pence(data[`qualifyingUcArrearsAt${stage}`]) : 0;
+    if (arrears === null) {
+      errors.push(
+        `Confirm unpaid rent at the ${stage.toLowerCase()} date in pounds. An unknown hearing-date position is not a failed ground.`
+      );
+      continue;
+    }
+    if (uc === null || uc > arrears) {
+      errors.push(
+        `Confirm qualifying unpaid Universal Credit arrears at the ${stage.toLowerCase()} date (0 if none), no greater than total arrears. Only rent unpaid because an entitled UC housing award has not yet been received is disregarded.`
+      );
+      continue;
+    }
+    if (arrears - uc < threshold) {
+      errors.push(
+        `Ground 8 requires at least ${label} rent unpaid at the ${stage.toLowerCase()} date (${(threshold / 100).toFixed(2)} pounds), after any qualifying Universal Credit deduction.`
+      );
+    }
+  }
+}
+
 function validateSection8(data) {
   const errors = [];
+  const warnings = [];
   if (!data || !data.ground) {
     errors.push('Ground is required');
     return { valid: false, errors };
@@ -799,13 +477,55 @@ function validateSection8(data) {
     );
     return { valid: false, errors };
   }
-  if (!data.noticeServedDate) {
-    errors.push('Notice served date is required');
+  if (data.tenancyType !== 'private-assured') {
+    errors.push(
+      'Confirm a private assured tenancy in England. PRP social housing and other or unknown tenancy types are outside this checklist.'
+    );
+  }
+  if (!parseLocalDate(data.noticeServedDate)) {
+    errors.push('A valid notice served date is required');
+  }
+  for (const key of [
+    'possessionDate',
+    'claimRequestedDate',
+    'orderEffectiveDate',
+    'tenancyStartDate'
+  ]) {
+    if (data[key] && !parseLocalDate(data[key])) errors.push(`A valid ${key} is required.`);
   }
   if (!data.serviceMethod) {
     errors.push('Service method is required (personal or first/second class post)');
   }
   const noticeDate = parseLocalDate(data.noticeServedDate);
+  const isPostCommencement = noticeDate && noticeDate >= parseLocalDate(RRA_COMMENCEMENT);
+  if (noticeDate && !isPostCommencement) {
+    const annualExpiry = addCalendarMonths(data.noticeServedDate, 12);
+    const requestDate = parseLocalDate(data.claimRequestedDate);
+    warnings.push(
+      'Pre-1 May 2026 notice: a timely request to the court to issue a claim may preserve the old rules until proceedings conclude. Check the notice, claim request and court record; actual court issue can be later.'
+    );
+    if (!requestDate) {
+      errors.push(
+        'Confirm the date the court was requested to issue the claim for this pre-1 May 2026 Section 8 notice.'
+      );
+    } else if (
+      data.claimRequestedDate >= annualExpiry ||
+      data.claimRequestedDate > SECTION_21_COURT_DEADLINE
+    ) {
+      errors.push(
+        `The claim request must be before ${annualExpiry} and no later than 31 July 2026 for this pre-1 May 2026 Section 8 notice (subject to statutory savings).`
+      );
+    } else if (
+      requestDate < noticeDate ||
+      (data.ground !== 'ground14' &&
+        data.possessionDate &&
+        data.claimRequestedDate < data.possessionDate)
+    ) {
+      errors.push(
+        'The claim request predates service or the date proceedings could begin. Check the court record.'
+      );
+    }
+  }
   const expectedForm =
     noticeDate && noticeDate >= parseLocalDate(RRA_COMMENCEMENT) ? 'form3a' : 'form3';
   if (data.noticeForm !== expectedForm) {
@@ -822,7 +542,6 @@ function validateSection8(data) {
     data.possessionDate &&
     !['rra-ground-landlord-sale', 'rra-ground-landlord-move-in'].includes(data.ground)
   ) {
-    const isPostCommencement = noticeDate >= parseLocalDate(RRA_COMMENCEMENT);
     const minimumNoticeDays = isPostCommencement
       ? ground.noticeDays
       : ['ground8', 'ground10', 'ground11'].includes(data.ground)
@@ -836,24 +555,14 @@ function validateSection8(data) {
     }
   }
 
-  // RRA ground: serious arrears (3+ months)
-  if (data.ground === 'rra-ground-serious-arrears') {
-    if (parseLocalDate(data.noticeServedDate) < parseLocalDate(RRA_COMMENCEMENT)) {
+  if (['ground8', 'rra-ground-serious-arrears'].includes(data.ground)) {
+    if (data.ground === 'rra-ground-serious-arrears' && noticeDate && !isPostCommencement) {
       errors.push(
         'The revised Ground 8 threshold applies to notices served on or after 1 May 2026.'
       );
     }
-    if (!data.rentArrearsMonthsAtNotice || data.rentArrearsMonthsAtNotice < 3) {
-      errors.push(
-        `Ground 8 requires at least 3 months rent arrears at the notice date. ${data.rentArrearsMonthsAtNotice || 0} month(s) provided.`
-      );
-    }
-    if (!data.rentArrearsMonthsAtHearing || data.rentArrearsMonthsAtHearing < 3) {
-      errors.push(
-        'Ground 8 also requires at least 3 months rent arrears at the hearing. This tool cannot determine the hearing-date position in advance.'
-      );
-    }
-    return { valid: errors.length === 0, errors };
+    checkRentArrears(data, isPostCommencement, errors);
+    return { valid: errors.length === 0, errors, warnings };
   }
 
   // RRA grounds: landlord sale or move-in
@@ -894,30 +603,11 @@ function validateSection8(data) {
     return { valid: errors.length === 0, errors };
   }
 
-  // Pre-RRA grounds
-  if (data.ground === 'ground8' || data.ground === 'ground10') {
-    const threshold =
-      data.ground === 'ground8' && noticeDate >= parseLocalDate(RRA_COMMENCEMENT)
-        ? 3
-        : data.ground === 'ground8'
-          ? 2
-          : 0;
-    if (
-      data.rentArrearsMonths === undefined ||
-      data.rentArrearsMonths < threshold ||
-      (data.ground === 'ground10' && data.rentArrearsMonths <= 0)
-    ) {
-      errors.push(
-        `${ground.id} requires at least ${threshold} month(s) of rent arrears at time of notice`
-      );
-    }
-    if (data.ground === 'ground8' && noticeDate >= parseLocalDate(RRA_COMMENCEMENT)) {
-      if (!data.rentArrearsMonthsAtHearing || data.rentArrearsMonthsAtHearing < 3) {
-        errors.push(
-          'Ground 8 under the revised law also requires at least 3 months rent arrears at the hearing. This tool cannot determine the hearing-date position in advance.'
-        );
-      }
-    }
+  if (
+    data.ground === 'ground10' &&
+    (!Number.isFinite(data.rentArrearsMonths) || data.rentArrearsMonths <= 0)
+  ) {
+    errors.push('Ground 10 requires unpaid rent; confirm the position at service and hearing.');
   }
   if (data.ground === 'ground12' && !data.breachDescription) {
     errors.push('Description of the breach of tenancy obligation is required');
@@ -925,7 +615,25 @@ function validateSection8(data) {
   if (data.ground === 'ground14' && !data.nuisanceDescription) {
     errors.push('Description of the nuisance or anti-social behaviour is required');
   }
-  return { valid: errors.length === 0, errors };
+  let earliestOrderDate;
+  if (data.ground === 'ground14' && isPostCommencement) {
+    const date = new Date(noticeDate);
+    date.setUTCDate(date.getUTCDate() + 14);
+    earliestOrderDate = toLocalDateString(date);
+    warnings.push(
+      `Proceedings may start immediately after service; this is not immediate eviction. Where only Grounds 7A and/or 14 are established, a possession order cannot take effect before ${earliestOrderDate}. Court-dispensed notice and mixed-ground cases need specialist review.`
+    );
+    if (
+      data.orderEffectiveDate &&
+      parseLocalDate(data.orderEffectiveDate) &&
+      data.orderEffectiveDate < earliestOrderDate
+    ) {
+      errors.push(
+        `The possession order cannot take effect before ${earliestOrderDate} on this Ground 14-only basis.`
+      );
+    }
+  }
+  return { valid: errors.length === 0, errors, warnings, earliestOrderDate };
 }
 
 // ---------------------------------------------------------------------------
@@ -941,7 +649,7 @@ const NOTICE_TYPE_MAP = {
   'section8-ground14': 'Section 8 (Ground 14)',
   'rra-ground-landlord-sale': 'RRA Ground — Landlord Intends to Sell',
   'rra-ground-landlord-move-in': 'RRA Ground — Landlord or Family Move In',
-  'rra-ground-serious-arrears': 'RRA Ground — Serious Rent Arrears (3+ months)'
+  'rra-ground-serious-arrears': 'RRA Ground — Serious Rent Arrears'
 };
 
 function generateChallengeText(data) {
@@ -1010,12 +718,12 @@ function parseEviction(value) {
     return [];
   }
 }
-return { RRA_COMMENCEMENT, SECTION_21_COURT_DEADLINE, checkSection21Transition, daysBetween, getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction, NOTICE_TYPES, GROUNDS_OF_SECTION8, DEPOSIT_PROTECTION_CHECKLIST, addCalendarMonths, NOTICE_TYPE_MAP };
+return { RRA_COMMENCEMENT, SECTION_21_COURT_DEADLINE, checkSection21Transition, daysBetween, getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction, NOTICE_TYPES, GROUNDS_OF_SECTION8, DEPOSIT_PROTECTION_CHECKLIST, addCalendarMonths, pence, checkRentArrears, NOTICE_TYPE_MAP };
 })();
 
 // ===== shared/eviction/business-tenancy.mjs =====
-const __oa_mod_4 = (() => {
-const { parseLocalDate, toLocalDateString } = __oa_mod_2;
+const __oa_mod_3 = (() => {
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
 /**
  * Preliminary checks for business tenancy renewal notices under Part II of
  * the Landlord and Tenant Act 1954. This is a date and completeness checklist,
@@ -1350,7 +1058,7 @@ return { BUSINESS_TENANCY_SOURCES, validateBusinessTenancyNotice, addDays, calcu
 })();
 
 // ===== shared/theme/index.mjs =====
-const __oa_mod_5 = (() => {
+const __oa_mod_4 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -1406,12 +1114,14 @@ return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
 
 // ===== shared imports =====
 const { PRS_DATABASE_REGIONS, checkPrsDatabaseDuty } = __oa_mod_0;
-const { getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction } = __oa_mod_1;
-const { BUSINESS_TENANCY_SOURCES, validateBusinessTenancyNotice } = __oa_mod_4;
-const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_5;
-const { NOTICE_TYPE_MAP } = __oa_mod_1;
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
+const { getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction } = __oa_mod_2;
+const { BUSINESS_TENANCY_SOURCES, validateBusinessTenancyNotice } = __oa_mod_3;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_4;
+const { NOTICE_TYPE_MAP } = __oa_mod_2;
 
 // ===== src/tracker.js (imports resolved) =====
+
 
 
 
@@ -1436,19 +1146,30 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function optionalNumber(value) {
+  return value === undefined || value === null || String(value).trim() === ''
+    ? undefined
+    : Number(value);
+}
+
 function toSection8ValidationData(data, ground) {
   return {
     ground,
+    tenancyType: data.tenancyType,
     noticeServedDate: data.noticeServedDate,
     possessionDate: data.possessionDate,
+    orderEffectiveDate: data.orderEffectiveDate,
+    claimRequestedDate: data.claimRequestedDate,
     tenancyStartDate: data.tenancyStartDate,
     noticeForm: data.noticeForm,
     serviceMethod: data.serviceMethod,
-    rentArrearsMonths: data.rentArrearsMonths ? Number(data.rentArrearsMonths) : 0,
-    rentArrearsMonthsAtNotice: data.rentArrearsMonths ? Number(data.rentArrearsMonths) : 0,
-    rentArrearsMonthsAtHearing: data.rentArrearsMonthsAtHearing
-      ? Number(data.rentArrearsMonthsAtHearing)
-      : 0,
+    rentFrequency: data.rentFrequency,
+    rentAmount: optionalNumber(data.rentAmount),
+    arrearsAmountAtNotice: optionalNumber(data.arrearsAmountAtNotice),
+    arrearsAmountAtHearing: optionalNumber(data.arrearsAmountAtHearing),
+    qualifyingUcArrearsAtNotice: optionalNumber(data.qualifyingUcArrearsAtNotice),
+    qualifyingUcArrearsAtHearing: optionalNumber(data.qualifyingUcArrearsAtHearing),
+    rentArrearsMonths: optionalNumber(data.rentArrearsMonths),
     landlordIntentionEvidence: data.landlordIntentionEvidence?.trim(),
     breachDescription: data.breachDescription,
     nuisanceDescription: data.nuisanceDescription
@@ -1661,7 +1382,9 @@ export {
   BUSINESS_TENANCY_SOURCES,
   validateBusinessTenancyNotice,
   initBusinessTenancyUI,
-  toSection8ValidationData
+  toSection8ValidationData,
+  parseLocalDate,
+  toLocalDateString
 };
 
 
@@ -1681,6 +1404,8 @@ const section21TransitionOptions = document.querySelector('#section21-transition
 const section21PostAbolition = document.querySelector('#section21-post-abolition');
 const landlordIntentionOptions = document.querySelector('#landlord-intention-options');
 const seriousArrearsOptions = document.querySelector('#serious-arrears-options');
+const ground10ArrearsOptions = document.querySelector('#ground10-arrears-options');
+const ground14OrderOptions = document.querySelector('#ground14-order-options');
 let activeId = null;
 
 const businessForm = document.querySelector('#business-tenancy-form');
@@ -1906,8 +1631,17 @@ function renderDetail(record) {
     ['Landlord', record.landlordName || 'Not specified'],
     ['Property', record.propertyAddress || 'Not specified'],
     ['Notice served', record.noticeServedDate || 'Not recorded'],
-    ['Required possession date', record.possessionDate || 'Not recorded'],
-    ['Section 21 claim issued', record.proceedingsIssuedDate || 'Not recorded'],
+    ['Notice proceedings date', record.possessionDate || 'Not recorded'],
+    ['Claim issue requested', record.claimRequestedDate || 'Not recorded'],
+    ['Historical court issue date (not the request date)', record.proceedingsIssuedDate || 'Not recorded'],
+    ['Tenancy category', record.tenancyType || 'Not recorded'],
+    ['Order effective date entered', record.orderEffectiveDate || 'Not recorded'],
+    ['Earliest order effective date (preliminary)', record.result?.earliestOrderDate || 'Not calculated'],
+    ['Rent frequency', record.rentFrequency || 'Not recorded'],
+    ...['rentAmount', 'arrearsAmountAtNotice', 'arrearsAmountAtHearing', 'qualifyingUcArrearsAtNotice', 'qualifyingUcArrearsAtHearing'].map((key, index) => [
+      ['Rent per period', 'Unpaid rent at notice', 'Unpaid rent at hearing', 'Qualifying UC arrears at notice', 'Qualifying UC arrears at hearing'][index],
+      record[key] !== undefined && record[key] !== '' ? `£${record[key]}` : 'Not recorded'
+    ]),
     ['Tenancy started', record.tenancyStartDate || 'Not recorded'],
     ['Landlord intention evidence entered', record.landlordIntentionEvidence || 'Not recorded'],
     ['Deposit amount', record.depositAmount ? `£${record.depositAmount}` : 'Not specified'],
@@ -1933,13 +1667,24 @@ function renderDetail(record) {
   issueList.className = `issue-list${isValid ? ' valid' : ''}`;
   const issues =
     record.result?.errors ||
-    (isValid ? ['Notice meets all legal requirements'] : ['No validation data available']);
+    (isValid ? ['No listed issues found in this limited checklist.'] : ['No validation data available']);
   for (const issue of issues) {
     const li = document.createElement('li');
     li.textContent = issue;
     issueList.append(li);
   }
   issuesSection.append(issueList);
+  const warningsSection = document.createElement('section');
+  const warningsHeading = document.createElement('h3');
+  warningsHeading.textContent = 'Important limitations and next steps';
+  const warningsList = document.createElement('ul');
+  for (const warning of record.result?.warnings || []) {
+    const item = document.createElement('li');
+    item.textContent = warning;
+    warningsList.append(item);
+  }
+  warningsSection.append(warningsHeading, warningsList);
+  warningsSection.hidden = !record.result?.warnings?.length;
 
   const timelineSection = document.createElement('section');
   const timelineHeading = document.createElement('h3');
@@ -1998,7 +1743,7 @@ function renderDetail(record) {
   printBtn.addEventListener('click', () => window.print());
 
   actions.append(copyChallenge, downloadChallenge, printBtn);
-  detailContent.append(header, grid, issuesSection, timelineSection, actions);
+  detailContent.append(header, grid, issuesSection, warningsSection, timelineSection, actions);
 }
 
 function updateNoticeType() {
@@ -2013,8 +1758,10 @@ function updateNoticeType() {
   if (section8Options) section8Options.hidden = isS21;
   if (landlordIntentionOptions) landlordIntentionOptions.hidden = !isSaleOrMoveIn;
   if (seriousArrearsOptions) seriousArrearsOptions.hidden = !isSeriousArrears;
+  if (ground10ArrearsOptions) ground10ArrearsOptions.hidden = noticeType !== 'section8-ground10';
+  if (ground14OrderOptions) ground14OrderOptions.hidden = noticeType !== 'section8-ground14';
   if (section21TransitionOptions) {
-    section21TransitionOptions.hidden = !isPreAbolitionS21;
+    section21TransitionOptions.hidden = !(servedDate && servedDate < '2026-05-01');
   }
   if (section21PostAbolition) section21PostAbolition.hidden = !isPostAbolitionS21;
 }
@@ -2058,7 +1805,10 @@ function restoreFormDraft() {
     const data = JSON.parse(raw);
     for (const [name, value] of Object.entries(data)) {
       const field = form.elements.namedItem(name);
-      if (field && value) field.value = value;
+      if (field && value !== undefined && value !== null) {
+        if (field.type === 'checkbox') field.checked = value === field.value;
+        else field.value = value;
+      }
     }
     updateNoticeType();
   } catch {
@@ -2111,13 +1861,14 @@ function handleValidate(event) {
 
   if (noticeType === 'section21') {
     result = validateSection21({
+      tenancyType: data.tenancyType,
       noticeServedDate: data.noticeServedDate,
       prescribedForm: data.prescribedForm === 'true',
       depositProtected: data.depositProtected === 'true',
       hmoLicense: data.hmoLicense === 'true' ? true : undefined,
       epcProvided: data.epcProvided === 'true',
       gasSafetyCertificate: data.gasSafetyCertificate === 'true',
-      proceedingsIssuedDate: data.proceedingsIssuedDate,
+      claimRequestedDate: data.claimRequestedDate,
       possessionDate: data.possessionDate
     });
   } else {
@@ -2135,11 +1886,18 @@ function handleValidate(event) {
     noticeDate: data.noticeDate,
     noticeServedDate: data.noticeServedDate,
     possessionDate: data.possessionDate,
-    proceedingsIssuedDate: data.proceedingsIssuedDate,
+    claimRequestedDate: data.claimRequestedDate,
     tenancyStartDate: data.tenancyStartDate,
     landlordIntentionEvidence: data.landlordIntentionEvidence,
-    rentArrearsMonthsAtNotice: data.rentArrearsMonths,
-    rentArrearsMonthsAtHearing: data.rentArrearsMonthsAtHearing,
+    tenancyType: data.tenancyType,
+    rentFrequency: data.rentFrequency,
+    rentAmount: data.rentAmount,
+    arrearsAmountAtNotice: data.arrearsAmountAtNotice,
+    arrearsAmountAtHearing: data.arrearsAmountAtHearing,
+    qualifyingUcArrearsAtNotice: data.qualifyingUcArrearsAtNotice,
+    qualifyingUcArrearsAtHearing: data.qualifyingUcArrearsAtHearing,
+    rentArrearsMonths: data.rentArrearsMonths,
+    orderEffectiveDate: data.orderEffectiveDate,
     depositAmount: data.depositAmount,
     depositScheme: data.depositScheme,
     groundsDetails: data.groundsDetails,
