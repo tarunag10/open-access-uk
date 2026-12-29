@@ -25,6 +25,26 @@ test('generateAdviserPack produces HTML with case data', () => {
   assert.ok(pack.html.includes('notice'));
 });
 
+test('generateAdviserPack labels quotes and links in a citation check', () => {
+  const caseObj = {
+    title: 'Citation case',
+    events: [
+      {
+        date: '2026-06-01',
+        type: 'note',
+        summary:
+          'The guidance covers "FOI timing and accessible-help context". See https://www.gov.uk/make-a-freedom-of-information-request/other and https://example.org/unknown.'
+      }
+    ]
+  };
+  const pack = generateAdviserPack(caseObj);
+  assert.ok(pack.html.includes('class="citation-check"'));
+  assert.ok(pack.html.includes('<strong>verified</strong>'));
+  assert.ok(pack.html.includes('<strong>partial</strong>'));
+  assert.ok(pack.html.includes('<strong>needs review</strong>'));
+  assert.ok(pack.citations.some((result) => result.status === 'verified'));
+});
+
 test('generateAdviserPack returns null for no case', () => {
   assert.equal(generateAdviserPack(null), null);
 });

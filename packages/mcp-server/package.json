@@ -6,7 +6,7 @@
   "main": "src/index.mjs",
   "scripts": {
     "start": "node src/index.mjs",
-    "test": "node --test src/**/*.test.mjs"
+    "test": "node --test src/*.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.15.0"

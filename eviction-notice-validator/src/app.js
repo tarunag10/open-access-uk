@@ -1,7 +1,44 @@
 // eviction-notice-validator/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs eviction-notice-validator
 
-// ===== ../../shared/eviction/dates.mjs =====
+// ===== shared/eviction/prs-database.mjs =====
+const __oa_mod_0 = (() => {
+// S.I. 2026/1231, schedules 2 (database opens) and 3 (section 82(3) duty).
+const PRS_DATABASE_REGIONS = Object.freeze(
+  [
+    ['West Midlands', '2026-12-15', '2027-03-15'],
+    ['East of England', '2027-01-15', '2027-04-15'],
+    ['East Midlands', '2027-02-15', '2027-05-15'],
+    ['South East', '2027-03-15', '2027-06-15'],
+    ['Yorkshire and Humber', '2027-04-15', '2027-07-15'],
+    ['North West', '2027-05-15', '2027-08-15'],
+    ['North East', '2027-06-15', '2027-09-15'],
+    ['London', '2027-07-15', '2027-10-15'],
+    ['South West', '2027-08-15', '2027-11-15']
+  ].map(Object.freeze)
+);
+
+function checkPrsDatabaseDuty({ region, date, entries }) {
+  const phase = PRS_DATABASE_REGIONS.find(([name]) => name === region);
+  if (!phase || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: 'unknown' };
+  const day = new Date(date);
+  if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
+    return { status: 'unknown' };
+  }
+
+  const [, opens, dutyStarts] = phase;
+  let status = 'entries-unknown';
+  if (date < opens) status = 'before-rollout';
+  else if (date < dutyStarts) status = 'registration-open';
+  else if (entries === 'active') status = 'reported-active';
+  else if (entries === 'missing') status = 'check-compliance';
+  return { status, opens, dutyStarts };
+}
+return { PRS_DATABASE_REGIONS, checkPrsDatabaseDuty };
+})();
+
+// ===== shared/eviction/dates.mjs =====
+const __oa_mod_1 = (() => {
 // Browser-safe civil date helpers. Kept equivalent to shared/deadlines helpers.
 function parseLocalDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -26,14 +63,18 @@ function toLocalDateString(date) {
   const d = date.getUTCDate ? date.getUTCDate() : date.getDate();
   return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
 }
+return { parseLocalDate, toLocalDateString };
+})();
 
-
-// ===== ../../shared/eviction/index.mjs =====
+// ===== shared/eviction/index.mjs =====
+const __oa_mod_2 = (() => {
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
 /**
  * Eviction notice validation — England.
  * Section 21 abolished 1 May 2026 (Renters' Rights Act 2025).
  * Section 8 grounds revised with effect from 1 May 2026.
  */
+
 
 
 // ---------------------------------------------------------------------------
@@ -677,14 +718,18 @@ function parseEviction(value) {
     return [];
   }
 }
+return { RRA_COMMENCEMENT, SECTION_21_COURT_DEADLINE, checkSection21Transition, daysBetween, getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction, NOTICE_TYPES, GROUNDS_OF_SECTION8, DEPOSIT_PROTECTION_CHECKLIST, addCalendarMonths, pence, checkRentArrears, NOTICE_TYPE_MAP };
+})();
 
-
-// ===== ../../shared/eviction/business-tenancy.mjs =====
+// ===== shared/eviction/business-tenancy.mjs =====
+const __oa_mod_3 = (() => {
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
 /**
  * Preliminary checks for business tenancy renewal notices under Part II of
  * the Landlord and Tenant Act 1954. This is a date and completeness checklist,
  * not a determination of statutory validity.
  */
+
 
 
 const BUSINESS_TENANCY_SOURCES = {
@@ -1009,9 +1054,11 @@ function validateBusinessTenancyNotice(data = {}) {
     ]
   };
 }
+return { BUSINESS_TENANCY_SOURCES, validateBusinessTenancyNotice, addDays, calculateApplicationDeadline, addMonths, checkNoticeWindow };
+})();
 
-
-// ===== ../../shared/theme/index.mjs =====
+// ===== shared/theme/index.mjs =====
+const __oa_mod_4 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -1026,8 +1073,58 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { PRS_DATABASE_REGIONS, checkPrsDatabaseDuty } = __oa_mod_0;
+const { parseLocalDate, toLocalDateString } = __oa_mod_1;
+const { getNoticeTypes, getGroundsOfSection8, getDepositProtectionChecklist, validateSection21, validateSection8, generateChallengeText, getCourtTimeline, serializeEviction, parseEviction } = __oa_mod_2;
+const { BUSINESS_TENANCY_SOURCES, validateBusinessTenancyNotice } = __oa_mod_3;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_4;
+const { NOTICE_TYPE_MAP } = __oa_mod_2;
 
 // ===== src/tracker.js (imports resolved) =====
+
+
+
+
 
 const DEPOSIT_SCHEMES = [
   { value: 'dps', label: 'Deposit Protection Service (DPS)' },
@@ -1224,6 +1321,50 @@ function initBusinessTenancyUI() {
   updateFields();
 }
 
+function initPrsDatabaseUI() {
+  if (typeof document === 'undefined') return;
+  const databaseForm = document.querySelector('#prs-database-form');
+  if (!databaseForm) return;
+
+  const regionField = databaseForm.elements.region;
+  const output = document.querySelector('#prs-database-result');
+  const formatDate = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'long',
+    timeZone: 'UTC'
+  });
+  for (const [region] of PRS_DATABASE_REGIONS) {
+    regionField.add(new Option(region, region));
+  }
+
+  databaseForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const result = checkPrsDatabaseDuty(Object.fromEntries(new FormData(databaseForm)));
+    if (result.status === 'unknown') {
+      output.textContent = 'Select the property’s region and enter a valid date.';
+      return;
+    }
+    const messages = {
+      'before-rollout': 'The published regional rollout has not started on that date.',
+      'registration-open': 'Registration is open. The regional duty has not started on that date.',
+      'entries-unknown': 'Check whether the property and every landlord have active entries.',
+      'reported-active': 'You reported active entries for the property and every landlord.',
+      'check-compliance': 'A missing or inactive entry may breach the duty if it applies.'
+    };
+    output.textContent =
+      messages[result.status] +
+      ' Registration opens ' +
+      formatDate.format(new Date(result.opens)) +
+      '. The regional duty starts ' +
+      formatDate.format(new Date(result.dutyStarts)) +
+      '.';
+  });
+
+  databaseForm.addEventListener('input', () => {
+    output.textContent = '';
+  });
+}
+
+initPrsDatabaseUI();
 initBusinessTenancyUI();
 
 export {
@@ -1248,35 +1389,6 @@ export {
 
 
 // ===== App logic =====
-function initTheme(toggleSelector = '#theme-toggle') {
-  let stored = null;
-  try {
-    stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-  } catch {
-    // Storage may be unavailable; the theme still works for this session.
-  }
-  const toggle = document.querySelector(toggleSelector);
-  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  let theme = resolveInitialTheme({ stored, prefersDark });
-  function applyTheme() {
-    document.documentElement.setAttribute('data-theme', theme);
-    if (toggle) {
-      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
-      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
-    }
-  }
-  applyTheme();
-  toggle?.addEventListener('click', () => {
-    theme = nextTheme(theme);
-    applyTheme();
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Keep the applied theme even when storage is unavailable.
-    }
-  });
-}
-
 const STORAGE_KEY = 'open-access-uk:eviction-notice-validator:validations';
 const FORM_KEY = 'open-access-uk:eviction-notice-validator:form-draft';
 
@@ -1295,6 +1407,93 @@ const seriousArrearsOptions = document.querySelector('#serious-arrears-options')
 const ground10ArrearsOptions = document.querySelector('#ground10-arrears-options');
 const ground14OrderOptions = document.querySelector('#ground14-order-options');
 let activeId = null;
+
+const businessForm = document.querySelector('#business-tenancy-form');
+const businessResult = document.querySelector('#business-result');
+const businessStatus = document.querySelector('#business-form-status');
+const businessTab = document.querySelector('#business-tab');
+const residentialTab = document.querySelector('#residential-tab');
+const businessPanel = document.querySelector('#business-tenancy-panel');
+const residentialPanel = document.querySelector('#tool');
+const section25Fields = document.querySelector('#section25-fields');
+const section26Fields = document.querySelector('#section26-fields');
+const oppositionFields = document.querySelector('#opposition-fields');
+
+function selectWorkflow(workflow) {
+  const isBusiness = workflow === 'business';
+  if (businessPanel) businessPanel.hidden = !isBusiness;
+  if (residentialPanel) residentialPanel.hidden = isBusiness;
+  businessTab?.setAttribute('aria-selected', String(isBusiness));
+  residentialTab?.setAttribute('aria-selected', String(!isBusiness));
+  businessTab?.setAttribute('tabindex', isBusiness ? '0' : '-1');
+  residentialTab?.setAttribute('tabindex', isBusiness ? '-1' : '0');
+}
+
+function updateBusinessFields() {
+  const type = businessForm?.elements.namedItem('noticeType')?.value;
+  const __app_is25 = type === 'section25';
+  const is26 = type === 'section26';
+  const opposition = businessForm?.elements.namedItem('opposition')?.value === 'opposed';
+  const responseOpposes = businessForm?.elements.namedItem('landlordResponse')?.value === 'opposes';
+  if (section25Fields) section25Fields.hidden = !__app_is25;
+  if (section26Fields) section26Fields.hidden = !is26;
+  if (oppositionFields) oppositionFields.hidden = !(__app_is25 && opposition) && !(is26 && responseOpposes);
+  const termination = businessForm?.elements.namedItem('terminationDate');
+  const newTenancy = businessForm?.elements.namedItem('newTenancyDate');
+  const terms = businessForm?.elements.namedItem('proposedTerms');
+  const oppositionSelect = businessForm?.elements.namedItem('opposition');
+  const response = businessForm?.elements.namedItem('landlordResponse');
+  if (termination) termination.required = __app_is25;
+  if (oppositionSelect) oppositionSelect.required = __app_is25;
+  if (newTenancy) newTenancy.required = is26;
+  if (terms) terms.required = is26;
+  if (response) response.required = is26;
+}
+
+function renderBusinessResult(result) {
+  const heading = document.createElement('p');
+  heading.textContent = result.valid
+    ? 'No issues found in the limited fields checked. This is not confirmation of validity.'
+    : `${result.errors.length} item(s) need review.`;
+  const list = document.createElement('ul');
+  for (const message of [...result.errors, ...result.warnings]) {
+    const item = document.createElement('li');
+    item.textContent = message;
+    list.append(item);
+  }
+  businessResult?.replaceChildren(heading, list);
+}
+
+businessTab?.addEventListener('click', () => selectWorkflow('business'));
+residentialTab?.addEventListener('click', () => selectWorkflow('residential'));
+for (const [button, workflow] of [[businessTab, 'business'], [residentialTab, 'residential']]) {
+  button?.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const next = workflow === 'business' ? residentialTab : businessTab;
+      selectWorkflow(workflow === 'business' ? 'residential' : 'business');
+      next?.focus();
+    }
+  });
+}
+businessForm?.addEventListener('change', updateBusinessFields);
+businessForm?.addEventListener('input', updateBusinessFields);
+businessForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(businessForm).entries());
+  const result = validateBusinessTenancyNotice(data);
+  renderBusinessResult(result);
+  businessStatus.textContent = result.valid
+    ? 'Checklist complete. Verify the notice against the current prescribed form and obtain legal advice as needed.'
+    : 'Some details need review. This checklist does not determine legal validity.';
+});
+businessForm?.addEventListener('reset', () => {
+  queueMicrotask(() => {
+    updateBusinessFields();
+    businessResult.textContent = 'Complete the form to see date and completeness checks.';
+    businessStatus.textContent = 'Business tenancy form cleared.';
+  });
+});
 
 function loadAll() {
   return parseEviction(localStorage.getItem(STORAGE_KEY));

@@ -127,6 +127,57 @@ export function buildAggregatorPack(selectedIds = [], customPacks = [], options 
   });
 }
 
+export function buildCaseFile(options = {}) {
+  const title =
+    String(options.title || 'Combined local case file').trim() || 'Combined local case file';
+  const context = String(options.context || '').trim();
+  const sections = Array.isArray(options.sections) ? options.sections : [];
+  const sources = Array.isArray(options.sources) ? options.sources : [];
+  const safetyNotes =
+    Array.isArray(options.safetyNotes) && options.safetyNotes.length
+      ? options.safetyNotes.map(String)
+      : [
+          'This is an information pack, not legal advice.',
+          'Remove sensitive personal details before sharing.'
+        ];
+
+  const markdown = [
+    `# ${title}`,
+    '',
+    'Generated locally in the browser. Nothing was sent to a server.',
+    '',
+    ...(context ? [context, ''] : []),
+    ...sections.flatMap((section) => [
+      `## ${section.title || 'Pack'}`,
+      '',
+      String(section.content || section.markdown || '').trim(),
+      ''
+    ]),
+    '## Safety notes',
+    ...safetyNotes.map((note) => `- ${note}`),
+    '',
+    '## Current source notes',
+    ...(sources.length
+      ? sources.map((source) =>
+          `- ${source.title || 'Source'}: ${source.detail || ''} Source: ${source.url || ''}`.trim()
+        )
+      : ['- No sources listed.']),
+    ''
+  ].join('\n');
+
+  return { title, context, sections, sources, safetyNotes, markdown };
+}
+
+export function composeFromPacks(packs = [], options = {}) {
+  const sections = (Array.isArray(packs) ? packs : [])
+    .filter((pack) => pack && (pack.markdown || pack.content))
+    .map((pack) => ({
+      title: pack.title || 'Pack',
+      content: pack.markdown || pack.content
+    }));
+  return buildCaseFile({ ...options, sections });
+}
+
 export function safeCaseFilename(title = 'case-file') {
   const slug = String(title)
     .toLowerCase()

@@ -1,6 +1,9 @@
 // Case Builder - core case management logic
 // Combines letters, evidence, deadlines, and escalation into portable case files.
 
+import { appendCitationCheck } from '../../shared/citations/index.mjs';
+import { sourceRecords } from '../../shared/citations/source-records.mjs';
+
 export const ISSUE_CATEGORIES = [
   {
     value: 'access',
@@ -125,7 +128,7 @@ export const JOURNEY_TOOLS = [
   {
     id: 'foi-tracker',
     label: 'FOI Response Tracker',
-    url: 'https://foi-tracker.vercel.app/',
+    url: 'https://github.com/tarunag10/open-access-uk/tree/main/foi-tracker',
     category: 'foi',
     description: 'Track FOI requests, deadlines, and escalations.'
   }
@@ -151,9 +154,13 @@ export function createCase(data = {}) {
     responseDate: data.responseDate || '',
     deadline: data.deadline || '',
     notes: String(data.notes || '').trim(),
-    evidence: Array.isArray(data.evidence) ? data.evidence.map(normaliseEvidence) : [],
-    letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter) : [],
-    journey: Array.isArray(data.journey) ? data.journey.map(normaliseJourneyStep) : [],
+    evidence: Array.isArray(data.evidence)
+      ? data.evidence.map(normaliseEvidence).filter(Boolean)
+      : [],
+    letters: Array.isArray(data.letters) ? data.letters.map(normaliseLetter).filter(Boolean) : [],
+    journey: Array.isArray(data.journey)
+      ? data.journey.map(normaliseJourneyStep).filter(Boolean)
+      : [],
     createdAt: data.createdAt || new Date().toISOString(),
     updatedAt: data.updatedAt || new Date().toISOString()
   };
@@ -497,8 +504,8 @@ export function buildCaseJsonExport(c) {
   return JSON.stringify(buildCaseFile(c), null, 2);
 }
 
-export function buildHandoffPack(c) {
-  return [
+export function buildHandoffPack(c, options = {}) {
+  const pack = [
     `# Case pack: ${c.title || 'Untitled'}`,
     '',
     '## Summary',
@@ -514,4 +521,5 @@ export function buildHandoffPack(c) {
     '',
     '> Drafting aid only. Verify deadlines, routes, and exemptions against current GOV.UK and specialist guidance.'
   ].join('\n');
+  return appendCitationCheck(pack, options.sources || sourceRecords);
 }

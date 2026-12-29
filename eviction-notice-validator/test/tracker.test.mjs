@@ -526,61 +526,11 @@ test('app renders warnings separately and saves new inputs without using warning
   assert.match(logic, /field.type === 'checkbox'/);
 });
 
-test('bundled theme initializer applies preference, toggles accessibly and persists', () => {
+test('generated bundle wires the shared theme initializer at startup', () => {
   const app = readFileSync(fileURLToPath(new URL('../src/app.js', import.meta.url)), 'utf8');
   const logic = app.slice(app.indexOf('// ===== App logic ====='));
-  const initializer = logic.slice(
-    logic.indexOf('function initTheme('),
-    logic.indexOf('const STORAGE_KEY')
-  );
-  const attributes = {};
-  const rootAttributes = {};
-  const stored = new Map([[THEME_STORAGE_KEY, 'dark']]);
-  let click;
-  const toggle = {
-    setAttribute: (name, value) => {
-      attributes[name] = value;
-    },
-    addEventListener: (event, handler) => {
-      if (event === 'click') click = handler;
-    }
-  };
-  const context = {
-    THEME_STORAGE_KEY,
-    resolveInitialTheme,
-    nextTheme,
-    window: {
-      localStorage: {
-        getItem: (key) => stored.get(key),
-        setItem: (key, value) => stored.set(key, value)
-      },
-      matchMedia: () => ({ matches: false })
-    },
-    document: {
-      querySelector: () => toggle,
-      documentElement: {
-        setAttribute: (name, value) => {
-          rootAttributes[name] = value;
-        }
-      }
-    }
-  };
-  runInNewContext(initializer + '\ninitTheme();', context);
-  assert.equal(rootAttributes['data-theme'], 'dark');
-  assert.equal(attributes['aria-pressed'], 'true');
-  assert.equal(toggle.textContent, 'Light theme');
-  click();
-  assert.equal(rootAttributes['data-theme'], 'light');
-  assert.equal(attributes['aria-pressed'], 'false');
-  assert.equal(stored.get(THEME_STORAGE_KEY), 'light');
-  context.window.localStorage = {
-    getItem() {
-      throw new Error('blocked');
-    },
-    setItem() {
-      throw new Error('blocked');
-    }
-  };
-  assert.doesNotThrow(() => runInNewContext(initializer + '\ninitTheme();', context));
-  assert.doesNotThrow(() => click());
+  // The theme implementation lives in shared/theme and is covered by
+  // shared/theme/init-theme.test.mjs; the bundle must import and call it.
+  assert.match(app, /initTheme/);
+  assert.match(logic, /initTheme\('#theme-toggle'\)/);
 });

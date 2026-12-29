@@ -7,6 +7,36 @@
 
 ---
 
+## Open-Source Additions Adopted (December 2026 Review)
+
+Reviewed open-source legal projects for ideas and permissively licensed parts that fit the suite. Licences were checked on GitHub on 15 December 2026: Mike (MIT), Mike Skills (MIT), LQ.AI and LQ Skills (Apache-2.0), Donna (Apache-2.0), LegalLean (MIT), Legalise (MIT), i-dot-ai/lex (MIT), legalize-uk (OGL v3.0 data). No AGPL code (for example LQmikelocal or CourtListener) is copied; only patterns are reused.
+
+Hard limits for every addition below: static only, local-first by default, no backend, no tracking, WCAG AA, no new runtime dependencies, and every new `localStorage` key registered in `shared/privacy/local-storage.mjs`.
+
+### Adopt first (Phase 0 — before new features)
+
+1. **Source-backed citation check** (from MikeOSS and LQ.AI Citation Engine). Add `shared/citations/` that checks quotes and links in letters, packs, and source notes against `data/sources.yml`. Use exact match, then normalised fuzzy match (quotes, whitespace, OCR lookalikes). Show each claim as `verified`, `partial`, or `needs review`. Do not add an LLM judge; unmatched text goes to manual review. Wire the result into the source notes and export packs.
+2. **Verified vs human-judgment labels** (from LegalLean `FormalisationBoundary` / `RequiresHumanDetermination`). Every result has two clear parts: what the rule engine calculated (for example a deadline date), and what needs human or legal review (for example service validity, discretion, or missing facts). Replace the single blanket disclaimer with per-field labels in the shared result shape.
+3. **Boundary tests and rule provenance for deadline rules** (from LegalLean and Legalise). For each rule in `data/deadline-rules.yml`, add property tests for the edges: month-end dates, leap day, working-day counts around bank holidays, commencement cut-offs, and the transition dates already seen in the eviction and employment-tribunal work. Each export records the rule id and rule version used, so a date can be traced later. Do not add Lean or a theorem prover to the static site; take only the marked-boundary model.
+4. **Portable workflow skills** (from Mike Skills and LQ Skills). Add a `skills/` folder with `SKILL.md` files in the open Agent Skills format for the main tools (FOI, SAR, eviction notice check, employment tribunal, UC sanctions, NHS complaint). Mark each with licence, version, and jurisdiction. Add a validator like Mike's `workflow-schema/validate-workflows.py` so skills stay in step with the tools.
+5. **Privacy gate for any optional AI help** (from LQ.AI anonymisation and LQmikelocal). No AI feature ships by default. Any future AI help must be local-only (for example Ollama) or run only after local PII removal and clear user consent, with no API keys in the browser. Extend the privacy centre export to include the rules version and citation status in the local workspace file.
+
+### Adopt with the matching phases
+
+6. **UK legal research tools in the MCP server** (from i-dot-ai/lex and the CourtListener tool pattern in MikeOSS). Add read-only tools to `packages/mcp-server` for `legislation.gov.uk` lookup and source freshness checks. An optional `lex` API connector stays off by default and labelled experimental. This lives on the server side only, never in the browser tools. Do not use the US CourtListener case-law tools directly.
+7. **Pinned statute corpus for offline provenance** (from legalize-uk, OGL v3.0). Use version-controlled UK legislation Markdown as an offline reference for source notes and change diffs. Record the corpus commit or version next to each source in `data/sources.yml`.
+8. **Local review sign-off record** (from Legalise draft, cite, sign-off, audit). Where a helper or pack is reviewed before sending, let the user record who reviewed it, the date, and a content hash locally. Exported audit records can be checked offline. No server and no account.
+9. **Tabular evidence comparison with per-cell citations** (from MikeOSS tabular review). In `case-builder`, add an evidence and route comparison table where each cell links to the source or page it came from, and keep those citations in exports.
+
+### Reviewed but not adopted now
+
+- MikeGC (in-house intake, playbooks) and Donna (SvelteKit frontend): built for law-firm backoffice and cloud accounts, not the static consumer model.
+- CourtListener code and case-law tools: US-focused and AGPL-3.0.
+- Legalise hash-chain database and governance gates: useful ideas (see item 8), but the full server stack does not fit a browser-only suite.
+- LQ.AI, Mike, and LegalLean as runtime dependencies: Next.js/Express/Python stacks break the static, no-build rule. Reuse the patterns above only.
+
+---
+
 ## Goal
 
 Expand Open Access UK to cover **80%+ of common UK civic scenarios** through 20 targeted features, maintaining our principles of static-first architecture, local-first operation, source-backed content, and WCAG AA compliance.

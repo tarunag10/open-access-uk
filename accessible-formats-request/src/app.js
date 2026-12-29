@@ -1,7 +1,8 @@
 // accessible-formats-request/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs accessible-formats-request
 
-// ===== ../../shared/accessible-formats/index.mjs =====
+// ===== shared/accessible-formats/index.mjs =====
+const __oa_mod_0 = (() => {
 const FORMATS = [
   {
     id: 'braille',
@@ -246,9 +247,11 @@ function parseAccessibleFormats(value) {
     return [];
   }
 }
+return { getFormats, getFormatDetails, generateRequestText, getFormatRequirements, getOrganisationRoutes, getEqualityActRights, getMonitoringInfo, serializeAccessibleFormats, parseAccessibleFormats, FORMATS, FORMAT_REQUIREMENTS, ORGANISATION_ROUTES };
+})();
 
-
-// ===== ../../shared/theme/index.mjs =====
+// ===== shared/theme/index.mjs =====
+const __oa_mod_1 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -263,8 +266,51 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { getFormats, getFormatDetails, generateRequestText, getFormatRequirements, getOrganisationRoutes, getEqualityActRights, getMonitoringInfo, serializeAccessibleFormats, parseAccessibleFormats } = __oa_mod_0;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_1;
 
 // ===== src/tracker.js (imports resolved) =====
+
 
 const ORGANISATION_TYPES = [
   { value: 'council', label: 'Local Authority / Council' },

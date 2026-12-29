@@ -47,22 +47,9 @@ function toLocalDateString(date) {
   ].join('-');
 }
 
-function calculateDaysRemaining(sentDate, stageId, today = new Date()) {
-  const stage = getComplaintStages().find((s) => s.id === stageId);
-  if (!stage || !sentDate) return null;
-
-  const deadlineInfo = getDeadlineForStage(stageId, sentDate);
-  if (!deadlineInfo) return null;
-
-  let targetDate = null;
-  if (deadlineInfo.responseDate) {
-    targetDate = parseLocalDate(deadlineInfo.responseDate);
-  } else if (deadlineInfo.deadlineDate) {
-    targetDate = parseLocalDate(deadlineInfo.deadlineDate);
-  }
-
-  if (!targetDate) return null;
-
+function calculateDaysRemaining(receiptDate, stageId, today = new Date(), responseTarget = '') {
+  if (stageId !== 'formal' || !responseTarget || !parseLocalDate(responseTarget)) return null;
+  const targetDate = parseLocalDate(responseTarget);
   const today_ = new Date(today);
   today_.setHours(0, 0, 0, 0);
   return Math.round((targetDate - today_) / (1000 * 60 * 60 * 24));
@@ -98,16 +85,23 @@ function renderTimeline(complaint) {
 
 function renderComplaintCard(complaint) {
   const stage = getComplaintStages().find((s) => s.id === complaint.stage);
-  const days = calculateDaysRemaining(complaint.sentDate, complaint.stage);
+  const days = calculateDaysRemaining(
+    complaint.receiptDate,
+    complaint.stage,
+    new Date(),
+    complaint.finalResponseDate ? '' : complaint.responseTarget
+  );
 
-  let deadlineText = 'Add a sent date to see the deadline.';
+  let deadlineText = complaint.finalResponseDate
+    ? 'Final response recorded.'
+    : 'No response target recorded. There is no general fixed NHS response period.';
   if (days !== null) {
     if (days < 0) {
-      deadlineText = `Overdue by ${Math.abs(days)} day(s). Consider escalating.`;
+      deadlineText = `Response target passed ${Math.abs(days)} day(s) ago. Ask for an update or contact the ombudsman for guidance.`;
     } else if (days === 0) {
-      deadlineText = 'Deadline is today.';
+      deadlineText = 'Recorded response target is today.';
     } else {
-      deadlineText = `${days} day(s) remaining.`;
+      deadlineText = `${days} day(s) until the recorded response target.`;
     }
   }
 
@@ -116,13 +110,13 @@ function renderComplaintCard(complaint) {
   return `
     <header>
       <h3>${escapeHtml(complaint.trustName || 'Untitled complaint')}</h3>
-      <span class="status-pill stage-${complaint.stage}">${stage ? stage.name : complaint.stage}</span>
+      <span class="status-pill stage-${escapeHtml(complaint.stage)}">${escapeHtml(stage ? stage.name : complaint.stage)}</span>
     </header>
-    <p class="meta">${escapeHtml(complaint.description || 'No description')} — ${complaint.sentDate || 'not sent'}</p>
+    <p class="meta">${escapeHtml(complaint.description || 'No description')} — ${escapeHtml(complaint.sentDate || 'not sent')}</p>
     <p class="deadline${statusCls}">${deadlineText}</p>
     <div class="item-actions">
-      <button type="button" data-action="view" data-id="${complaint.id}">View</button>
-      <button type="button" data-action="delete" data-id="${complaint.id}" class="secondary">Delete</button>
+      <button type="button" data-action="view" data-id="${escapeHtml(complaint.id)}">View</button>
+      <button type="button" data-action="delete" data-id="${escapeHtml(complaint.id)}" class="secondary">Delete</button>
     </div>`;
 }
 
@@ -137,8 +131,8 @@ function renderComplaints(complaints, container) {
     return;
   }
   const sorted = [...complaints].sort((a, b) => {
-    const aDays = calculateDaysRemaining(a.sentDate, a.stage);
-    const bDays = calculateDaysRemaining(b.sentDate, b.stage);
+    const aDays = calculateDaysRemaining(a.receiptDate, a.stage, new Date(), a.responseTarget);
+    const bDays = calculateDaysRemaining(b.receiptDate, b.stage, new Date(), b.responseTarget);
     const aOverdue = aDays !== null && aDays < 0 ? 0 : 1;
     const bOverdue = bDays !== null && bDays < 0 ? 0 : 1;
     if (aOverdue !== bOverdue) return aOverdue - bOverdue;
@@ -148,7 +142,12 @@ function renderComplaints(complaints, container) {
   for (const complaint of sorted) {
     const item = document.createElement('article');
     item.className = 'complaint-item';
-    const days = calculateDaysRemaining(complaint.sentDate, complaint.stage);
+    const days = calculateDaysRemaining(
+      complaint.receiptDate,
+      complaint.stage,
+      new Date(),
+      complaint.finalResponseDate ? '' : complaint.responseTarget
+    );
     if (days !== null && days < 0) item.classList.add('overdue');
     item.innerHTML = renderComplaintCard(complaint);
     container.append(item);
@@ -156,11 +155,6 @@ function renderComplaints(complaints, container) {
 }
 
 function escapeHtml(str) {
-  if (typeof document !== 'undefined') {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
-  }
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

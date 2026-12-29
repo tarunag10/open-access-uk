@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getRepairCategories,
   getRepairDeadlines,
+  getRepairDeadline,
   createRepairRecord,
   getDeadlineStatus,
   generateRepairReport,
@@ -233,5 +234,30 @@ describe('serializeRepairs and parseRepairs', () => {
   it('returns empty array for invalid input', () => {
     const parsed = parseRepairs('invalid json');
     assert.deepEqual(parsed, []);
+  });
+});
+
+describe('getRepairDeadline', () => {
+  it('counts urgent working days around bank holidays', () => {
+    assert.equal(getRepairDeadline('urgent', '2026-11-20'), '2026-11-27');
+    assert.equal(getRepairDeadline('urgent', '2026-12-23'), '2027-01-04');
+    assert.equal(getRepairDeadline('urgent', '2026-04-01'), '2026-04-10');
+  });
+
+  it('keeps the emergency and routine clocks', () => {
+    assert.equal(getRepairDeadline('emergency', '2026-12-24'), '2026-12-25');
+    assert.equal(getRepairDeadline('routine', '2026-12-30'), '2027-01-27');
+  });
+
+  it('adds a safety margin once the holiday data has ended', () => {
+    assert.equal(getRepairDeadline('urgent', '2028-12-20'), '2028-12-29');
+    assert.equal(getRepairDeadline('urgent', '2029-01-02'), '2029-01-09');
+    assert.equal(getRepairDeadline('urgent', '2030-01-02'), '2030-01-14');
+  });
+
+  it('returns an empty deadline for unknown categories or bad dates', () => {
+    assert.equal(getRepairDeadline('unknown', '2026-12-30'), '');
+    assert.equal(getRepairDeadline('urgent', ''), '');
+    assert.equal(getRepairDeadline('urgent', 'not-a-date'), '');
   });
 });

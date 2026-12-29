@@ -7,29 +7,38 @@ function compactDate(dateString) {
 function nextDay(dateString) {
   const date = parseLocalDate(dateString);
   if (!date) return null;
-  date.setDate(date.getDate() + 1);
+  date.setUTCDate(date.getUTCDate() + 1);
   return toLocalDateString(date);
 }
 
 function escapeText(value = '') {
   return String(value)
     .replace(/\\/g, '\\\\')
-    .replace(/\n/g, '\\n')
+    .replace(/\r\n|\r|\n/g, '\\n')
     .replace(/,/g, '\\,')
     .replace(/;/g, '\\;');
 }
 
-// RFC 5545 line folding at 75 octets.
+// RFC 5545 line folding at 75 octets (UTF-8 aware) without splitting code points.
 export function foldIcsLine(line) {
-  if (line.length <= 75) return line;
+  const bytes = new TextEncoder().encode(line);
+  if (bytes.length <= 75) return line;
   const segments = [];
-  let remaining = line;
-  segments.push(remaining.slice(0, 75));
-  remaining = remaining.slice(75);
-  while (remaining.length) {
-    segments.push(' ' + remaining.slice(0, 74));
-    remaining = remaining.slice(74);
+  let current = '';
+  let size = 0;
+  const limit = 75;
+  for (const char of line) {
+    const charBytes = new TextEncoder().encode(char).length;
+    if (size + charBytes > limit) {
+      segments.push(current);
+      current = ' ' + char;
+      size = 1 + charBytes;
+      continue;
+    }
+    current += char;
+    size += charBytes;
   }
+  if (current) segments.push(current);
   return segments.join('\r\n');
 }
 

@@ -77,23 +77,19 @@ describe('buildCascade()', () => {
     assert.equal(cascade[0].deadline, '2026-01-06');
   });
 
-  it('working days offset adds working days correctly', () => {
-    const cascade = buildCascade('foi-complaint', '2026-01-06');
-    const step1 = cascade[1];
-    assert.equal(step1.deadline, '2026-02-03');
-  });
-
-  it('non-working days offset adds calendar days correctly', () => {
-    const cascade = buildCascade('housing-repair', '2026-01-06');
-    const step1 = cascade[1];
-    assert.equal(step1.deadline, '2026-01-07');
+  it('does not predict later events', () => {
+    for (const template of getCascadeTemplates()) {
+      const steps = buildCascade(template.id, '2026-01-06');
+      assert.equal(steps.length, 1);
+      assert.equal(steps[0].kind, 'recorded-event');
+    }
   });
 });
 
 describe('getStepStatus()', () => {
-  it('returns completed when date equals deadline', () => {
+  it('returns due when date equals deadline', () => {
     const step = { deadline: '2026-01-01' };
-    assert.equal(getStepStatus(step, '2026-01-01'), 'completed');
+    assert.equal(getStepStatus(step, '2026-01-01'), 'due');
   });
 
   it('returns current when date is before deadline', () => {
@@ -114,16 +110,16 @@ describe('calculateCascadeProgress()', () => {
 
   it('returns 100 when all steps completed', () => {
     const cascade = [
-      { deadline: '2026-01-01' },
-      { deadline: '2026-01-02' },
-      { deadline: '2026-01-03' }
+      { deadline: '2026-01-01', done: true },
+      { deadline: '2026-01-02', done: true },
+      { deadline: '2026-01-03', done: true }
     ];
     assert.equal(calculateCascadeProgress(cascade, '2026-01-05'), 100);
   });
 
   it('returns partial percentage', () => {
     const cascade = [
-      { deadline: '2026-01-01' },
+      { deadline: '2026-01-01', done: true },
       { deadline: '2026-01-10' },
       { deadline: '2026-01-20' }
     ];

@@ -80,33 +80,16 @@ test('getNextStage returns null for unknown stage', () => {
   assert.equal(getNextStage('unknown'), null);
 });
 
-test('getDeadlineForStage PALS returns 3 working day acknowledgement', () => {
-  const deadline = getDeadlineForStage('pals', '2026-06-01');
-  assert.equal(deadline.stageId, 'pals');
-  assert.equal(deadline.sentDate, '2026-06-01');
-  assert.ok(deadline.acknowledgementDate);
-  assert.equal(deadline.acknowledgementDate, '2026-06-04');
-  assert.equal(deadline.acknowledgementDays, 3);
+test('formal acknowledgement and delay trigger use actual receipt', () => {
+  const result = getDeadlineForStage('formal', '2026-12-24');
+  assert.equal(result.acknowledgementDate, '2026-12-31');
+  assert.equal(result.sixMonthReviewDate, '2027-06-24');
+  assert.equal(result.responseDate, undefined);
 });
-
-test('getDeadlineForStage formal returns 25 working day response', () => {
-  const deadline = getDeadlineForStage('formal', '2026-06-01');
-  assert.equal(deadline.stageId, 'formal');
-  assert.equal(deadline.sentDate, '2026-06-01');
-  assert.ok(deadline.responseDate);
-  assert.equal(deadline.responseWorkingDays, 25);
-  const dayOfWeek = new Date(deadline.responseDate).getUTCDay();
-  assert.notEqual(dayOfWeek, 0, 'response date should not be Sunday');
-  assert.notEqual(dayOfWeek, 6, 'response date should not be Saturday');
+test('PALS and ombudsman stages do not invent deadlines', () => {
+  assert.equal(getDeadlineForStage('pals', '2026-06-01').acknowledgementDate, undefined);
+  assert.equal(getDeadlineForStage('phso', '2026-06-01').deadlineDate, undefined);
 });
-
-test('getDeadlineForStage phso returns 12 month deadline', () => {
-  const deadline = getDeadlineForStage('phso', '2026-01-15');
-  assert.equal(deadline.stageId, 'phso');
-  assert.equal(deadline.deadlineDate, '2027-01-15');
-  assert.equal(deadline.deadlineMonths, 12);
-});
-
 test('getDeadlineForStage returns null for unknown stage', () => {
   assert.equal(getDeadlineForStage('unknown', '2026-06-01'), null);
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   analyzeRepoReadiness,
   analyzeSourceFreshness,
+  annotateCurrentGuidance,
   buildCategoryIssueMarkdown,
   buildContributorOnboardingPack,
   buildIssueMarkdown,
@@ -159,6 +160,8 @@ test('builds maintainer launch packs with labels and onboarding content', () => 
   assert.match(pack.markdown, /^# Civic Repairs maintainer launch pack/m);
   assert.match(pack.markdown, /## Launch checklist/);
   assert.match(pack.markdown, /Current source notes/);
+  assert.match(pack.markdown, /\[verified\] Use labels that GitHub can surface/);
+  assert.match(pack.markdown, /\[partial\] Put contribution guidance where GitHub can show it/);
   assert.match(pack.markdown, /good first issue label/);
   assert.match(pack.markdown, /## Suggested labels/);
   assert.match(pack.markdown, /## Contributor onboarding/);
@@ -218,4 +221,14 @@ test('exposes current GitHub maintainer guidance sources', () => {
   assert.ok(currentGuidance.some((item) => item.detail.includes('CONTRIBUTING.md')));
   assert.ok(currentGuidance.some((item) => item.detail.includes('ISSUE_TEMPLATE')));
   assert.ok(currentGuidance.every((item) => item.url.startsWith('https://')));
+});
+
+test('labels current source notes as verified, partial, or needs review', () => {
+  const notes = annotateCurrentGuidance();
+  assert.equal(notes.length, currentGuidance.length);
+  assert.equal(notes[0].status, 'verified');
+  assert.equal(notes[0].label, 'verified');
+  assert.ok(notes.some((item) => item.label === 'partial'));
+  assert.ok(annotateCurrentGuidance([]).every((item) => item.label === 'needs review'));
+  assert.ok(notes.every((item) => item.citation && item.citation.status));
 });

@@ -1,0 +1,92 @@
+[
+  {
+    "id": "foi-tracker",
+    "name": "FOI Response Tracker",
+    "category": "Freedom of information",
+    "risk": "high",
+    "storage": "requests",
+    "build": "foi"
+  },
+  {
+    "id": "batch-foi",
+    "name": "Multi-Authority FOI Batch Tool",
+    "category": "Freedom of information",
+    "risk": "medium",
+    "storage": "batches",
+    "repair": true
+  },
+  {
+    "id": "deadline-cascade",
+    "name": "Deadline Cascade Visualizer",
+    "category": "Deadlines",
+    "risk": "medium",
+    "storage": "cascades"
+  },
+  {
+    "id": "uc-sanctions",
+    "name": "UC Sanctions Challenge",
+    "category": "Benefits",
+    "risk": "high",
+    "storage": "challenges",
+    "repair": true
+  },
+  {
+    "id": "benefits-appeals",
+    "name": "Benefits Appeals Helper",
+    "category": "Benefits",
+    "risk": "high",
+    "storage": "appeals"
+  },
+  {
+    "id": "immigration-complaints",
+    "name": "Immigration Complaint Tool",
+    "category": "Complaints",
+    "risk": "high",
+    "storage": "complaints",
+    "repair": true
+  },
+  {
+    "id": "nhs-complaints-tracker",
+    "name": "NHS Complaints Tracker",
+    "category": "Complaints",
+    "risk": "high",
+    "storage": "complaints"
+  },
+  {
+    "id": "professional-complaints",
+    "name": "Professional Complaints Router",
+    "category": "Complaints",
+    "risk": "high",
+    "storage": "complaints",
+    "repair": true
+  },
+  {
+    "id": "ombudsman-outcomes",
+    "name": "Ombudsman Outcomes Database",
+    "category": "Complaints",
+    "risk": "medium",
+    "storage": "lookups",
+    "repair": true
+  },
+  {
+    "id": "eviction-notice-validator",
+    "name": "Eviction Notice Validator",
+    "category": "Housing",
+    "risk": "high",
+    "storage": "validations"
+  },
+  {
+    "id": "employment-tribunal",
+    "name": "Employment Tribunal Case Builder",
+    "category": "Employment",
+    "risk": "high",
+    "storage": "claims"
+  },
+  {
+    "id": "accessible-formats-request",
+    "name": "Accessible Formats Request Generator",
+    "category": "Accessibility",
+    "risk": "medium",
+    "storage": "requests"
+  }
+]

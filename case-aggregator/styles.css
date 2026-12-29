@@ -658,6 +658,7 @@ section[aria-labelledby='pattern-heading'] {
 }
 .preview-box {
   background: #f8f9fa;
+  color: #121a24;
   padding: 16px;
   border: 1px solid #cfd8e3;
   white-space: pre-wrap;

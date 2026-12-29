@@ -1,172 +1,16 @@
 // batch-foi/src/app.js — generated bundle (all shared modules inlined)
 // Do not edit directly. Edit shared/ modules and re-run: node scripts/bundle-tool.mjs batch-foi
 
-// ===== ../../shared/batch-foi/index.mjs =====
-
-const AUTHORITY_TYPES = [
-  { id: 'council', name: 'Local Council', deadlineWorkingDays: 20, source: 'foia-2000' },
-  { id: 'nhs-trust', name: 'NHS Trust', deadlineWorkingDays: 20, source: 'foia-2000' },
-  { id: 'police', name: 'Police Force', deadlineWorkingDays: 20, source: 'foia-2000' },
-  { id: 'university', name: 'University', deadlineWorkingDays: 20, source: 'foia-2000' },
-  {
-    id: 'government-department',
-    name: 'Government Department',
-    deadlineWorkingDays: 20,
-    source: 'foia-2000'
-  },
-  {
-    id: 'police-fire-authority',
-    name: 'Police and Fire Authority',
-    deadlineWorkingDays: 20,
-    source: 'foia-2000'
-  }
-];
-
-const DEFAULT_AUTHORITIES = {
-  council: [
-    { name: 'Westminster City Council', type: 'council' },
-    { name: 'Birmingham City Council', type: 'council' },
-    { name: 'Leeds City Council', type: 'council' }
-  ],
-  'nhs-trust': [
-    { name: 'NHS England', type: 'nhs-trust' },
-    { name: 'NHS Wales', type: 'nhs-trust' }
-  ]
-};
-
-function generateId() {
-  return 'bfoi-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-}
-
-function getAuthorityTypes() {
-  return [...AUTHORITY_TYPES];
-}
-
-function getDefaultAuthorities(type) {
-  return [...(DEFAULT_AUTHORITIES[type] || [])];
-}
-
-function createBatchRequest(data) {
-  if (!data || !data.subject) {
-    throw new Error('subject is required');
-  }
-  if (!data.authorities || !Array.isArray(data.authorities) || data.authorities.length === 0) {
-    throw new Error('authorities array is required and must not be empty');
-  }
-  if (!data.sentDate) {
-    throw new Error('sentDate is required');
-  }
-  return {
-    id: generateId(),
-    createdAt: new Date().toISOString(),
-    status: 'pending',
-    subject: data.subject,
-    description: data.description || '',
-    authorities: data.authorities.map((a) => ({ ...a })),
-    sentDate: data.sentDate,
-    deadlineDays: data.deadlineDays || 20,
-    notes: data.notes || ''
-  };
-}
-
-function calculateBatchDeadlines(sentDate) {
-  if (!sentDate || !/^\d{4}-\d{2}-\d{2}$/.test(sentDate)) {
-    return [];
-  }
-  const deadline = addWorkingDays(sentDate, 20);
-  if (!deadline) return [];
-  return [
-    {
-      authority: 'Westminster City Council',
-      deadline,
-      workingDays: 20
-    }
-  ];
-}
-
-function generateBatchCoverLetter(data) {
-  const lines = [];
-  lines.push('Freedom of Information Act 2000 - Information Request');
-  lines.push('');
-  lines.push(`Subject: ${data.subject || ''}`);
-  lines.push('');
-  if (data.description) {
-    lines.push(data.description);
-    lines.push('');
-  }
-  lines.push(`Date of request: ${data.sentDate || ''}`);
-  lines.push('');
-  lines.push(
-    'Please respond within 20 working days as required by the Freedom of Information Act 2000.'
-  );
-  lines.push('');
-  lines.push('This request was generated locally. Nothing was sent to a server.');
-  return lines.join('\n');
-}
-
-function aggregateBatchResponses(batch) {
-  if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
-    return [];
-  }
-  const today = new Date().toISOString().slice(0, 10);
-  return batch.authorities.map((a) => {
-    let status = 'pending';
-    if (a.responseDate) {
-      status = 'received';
-    } else if (batch.sentDate && today > batch.sentDate) {
-      status = 'overdue';
-    }
-    return {
-      authority: a.name,
-      type: a.type,
-      status,
-      responseDate: a.responseDate || ''
-    };
-  });
-}
-
-function exportBatchCSV(batch) {
-  if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
-    return '';
-  }
-  const lines = ['authority,type,sentDate,deadline,status,responseDate'];
-  const deadline = addWorkingDays(batch.sentDate, batch.deadlineDays || 20) || '';
-  for (const a of batch.authorities) {
-    const status = a.responseDate ? 'received' : 'pending';
-    lines.push([a.name, a.type, batch.sentDate, deadline, status, a.responseDate || ''].join(','));
-  }
-  return lines.join('\n');
-}
-
-function serializeBatchFOI(value) {
-  return JSON.stringify(value);
-}
-
-function parseBatchFOI(value) {
-  if (!value || typeof value !== 'string') return null;
-  try {
-    const parsed = JSON.parse(value);
-    if (parsed && typeof parsed === 'object' && parsed.subject) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-
-// ===== ../../shared/deadlines/index.mjs =====
+// ===== shared/deadlines/working-days.mjs =====
+const __oa_mod_2 = (() => {
 /**
- * Deadline calculation engine for UK public-law, complaint, and tribunal time limits.
+ * Working-day arithmetic shared by the Node deadline engine and browser tools.
  *
- * Bank holidays sourced from data/generated/bank-holidays.json (ingested from GOV.UK).
- * Law-change scheduling: rules carry valid_from/valid_until for automatic transitions.
+ * Kept free of filesystem access: callers pass the bank-holiday set to apply,
+ * so the same code runs under Node, in the tests and inside the case-builder
+ * bundle. An absent set counts weekends only. The coverage helpers let callers
+ * spot years the set has no dates for.
  */
-
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const root = join(__dirname, '..', '..');
 
 function parseLocalDate(value) {
   const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -186,27 +30,129 @@ function parseLocalDate(value) {
 
 function toLocalDateString(date) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-  const y = date.getUTCFullYear ? date.getUTCFullYear() : date.getFullYear();
-  const m = date.getUTCMonth ? date.getUTCMonth() : date.getMonth();
-  const d = date.getUTCDate ? date.getUTCDate() : date.getDate();
+  const y = date.getUTCFullYear();
+  const m = date.getUTCMonth();
+  const d = date.getUTCDate();
   return [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
 }
+
+// First and last dates in the set, or null when it holds none.
+function holidayCoverage(bankHolidays) {
+  if (!bankHolidays || bankHolidays.size === 0) return null;
+  let first = '';
+  let last = '';
+  for (const value of bankHolidays) {
+    const date = String(value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    if (!first || date < first) first = date;
+    if (!last || date > last) last = date;
+  }
+  return first ? { first, last } : null;
+}
+
+// True when the set holds dates for every year between two dates. The GOV.UK
+// records list each covered year in full, so a year counts as known.
+function coversHolidayYears(bankHolidays, from, to) {
+  const coverage = holidayCoverage(bankHolidays);
+  if (!coverage) return false;
+  const fromYear = Number(String(from).slice(0, 4));
+  const toYear = Number(String(to).slice(0, 4));
+  if (!fromYear || !toYear) return false;
+  return (
+    fromYear >= Number(coverage.first.slice(0, 4)) && toYear <= Number(coverage.last.slice(0, 4))
+  );
+}
+
+function isWorkingDay(date, bankHolidays) {
+  const day = date.getUTCDay();
+  if (day === 0 || day === 6) return false;
+  if (!bankHolidays) return true;
+  return !bankHolidays.has(toLocalDateString(date));
+}
+
+function addWorkingDays(value, days, bankHolidays) {
+  let date;
+  if (typeof value === 'string') {
+    date = parseLocalDate(value);
+    if (!date) return null;
+  } else {
+    date = value instanceof Date ? new Date(value.getTime()) : null;
+  }
+  if (!date) return null;
+
+  let remaining = Number(days);
+  if (remaining < 0) {
+    while (remaining < 0) {
+      date.setUTCDate(date.getUTCDate() - 1);
+      if (isWorkingDay(date, bankHolidays)) remaining += 1;
+    }
+    return toLocalDateString(date);
+  }
+
+  while (remaining > 0) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    if (isWorkingDay(date, bankHolidays)) remaining -= 1;
+  }
+  return toLocalDateString(date);
+}
+return { parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears, isWorkingDay, addWorkingDays };
+})();
+
+// ===== shared/deadlines/index.mjs =====
+const __oa_mod_1 = (() => {
+const { readFileSync, existsSync } = { readFileSync: () => { throw new Error("fs unavailable in browser"); }, existsSync: () => false };
+const { join, dirname } = { join: (...parts) => parts.filter(Boolean).join('/').replace(/\/+/g, '/'), dirname: (value) => String(value).replace(/\/[^/]*$/, '') };
+const { fileURLToPath } = { fileURLToPath: (value) => String(value).replace(/^file:\/\//, '') };
+const { addWorkingDays: addWorkingDaysWithHolidays, coversHolidayYears, holidayCoverage, parseLocalDate, toLocalDateString } = __oa_mod_2;
+/**
+ * Deadline calculation engine for UK public-law, complaint, and tribunal time limits.
+ *
+ * Bank holidays sourced from data/generated/bank-holidays.json (ingested from GOV.UK).
+ * Law-change scheduling: rules carry valid_from/valid_until for automatic transitions.
+ */
+
+
+
+
+
+
+// Resolved lazily so the same module runs in the browser bundle, where the
+// node imports above are stripped by scripts/bundle-tool.mjs.
+const root = (() => {
+  if (
+    typeof join !== 'function' ||
+    typeof dirname !== 'function' ||
+    typeof fileURLToPath !== 'function'
+  ) {
+    return '';
+  }
+  try {
+    return join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+  } catch {
+    return '';
+  }
+})();
+
+// Date parsing, formatting and holiday coverage are shared with the browser bundle.
+
 
 // ---------------------------------------------------------------------------
 // Bank holidays — loaded from generated data, with static fallback
 // ---------------------------------------------------------------------------
 
 function loadBankHolidays() {
-  const filePath = join(root, 'data', 'generated', 'bank-holidays.json');
-  if (existsSync(filePath)) {
+  if (root) {
     try {
-      const raw = readFileSync(filePath, 'utf8');
-      const data = JSON.parse(raw);
-      const result = {};
-      for (const record of data.records) {
-        result[record.jurisdiction] = new Set(record.dates);
+      const filePath = join(root, 'data', 'generated', 'bank-holidays.json');
+      if (existsSync(filePath)) {
+        const raw = readFileSync(filePath, 'utf8');
+        const data = JSON.parse(raw);
+        const result = {};
+        for (const record of data.records) {
+          result[record.jurisdiction] = new Set(record.dates);
+        }
+        return result;
       }
-      return result;
     } catch {
       // fall through to fallback
     }
@@ -251,7 +197,15 @@ function loadBankHolidays() {
     '2028-05-29',
     '2028-08-28',
     '2028-12-25',
-    '2028-12-26'
+    '2028-12-26',
+    '2029-01-01',
+    '2029-03-30',
+    '2029-04-02',
+    '2029-05-07',
+    '2029-05-28',
+    '2029-08-27',
+    '2029-12-25',
+    '2029-12-26'
   ]);
   return {
     'england-and-wales': staticEW,
@@ -294,42 +248,14 @@ const LAW_CHANGE_RULES = [
 // Working day helpers
 // ---------------------------------------------------------------------------
 
-function isWorkingDay(date, bankHolidays) {
-  const day = date.getUTCDay ? date.getUTCDay() : date.getDay();
-  if (day === 0 || day === 6) return false;
-  const dateStr = toLocalDateString(date);
-  if (bankHolidays && bankHolidays.has(dateStr)) return false;
-  return true;
-}
-
+// Holiday-aware arithmetic lives in working-days.mjs so the browser bundle can
+// inline it; this wrapper keeps the Node default of the repo's generated data.
 function addWorkingDays(value, days, bankHolidays) {
-  if (typeof value === 'string') {
-    const parsed = parseLocalDate(value);
-    if (!parsed) return null;
-    value = parsed;
-  }
-  let date = value instanceof Date ? new Date(value.getTime()) : null;
-  if (!date) return null;
-
   if (!bankHolidays) {
     const all = loadBankHolidays();
     bankHolidays = all['england-and-wales'] || new Set();
   }
-
-  let remaining = Number(days);
-  if (remaining < 0) {
-    while (remaining < 0) {
-      date.setUTCDate(date.getUTCDate() - 1);
-      if (isWorkingDay(date, bankHolidays)) remaining += 1;
-    }
-    return toLocalDateString(date);
-  }
-
-  while (remaining > 0) {
-    date.setUTCDate(date.getUTCDate() + 1);
-    if (isWorkingDay(date, bankHolidays)) remaining -= 1;
-  }
-  return toLocalDateString(date);
+  return addWorkingDaysWithHolidays(value, days, bankHolidays);
 }
 
 function addMonthsCorresponding(date, months) {
@@ -474,6 +400,12 @@ function buildICS(title, dateStr, description = '') {
   const safeDesc =
     (description || 'Open Access UK deadline') +
     ' (Generated locally. Nothing was sent to a server.)';
+  const escapeText = (value) =>
+    String(value)
+      .replace(/\\/g, '\\\\')
+      .replace(/\r\n|\r|\n/g, '\\n')
+      .replace(/,/g, '\\,')
+      .replace(/;/g, '\\;');
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -481,15 +413,195 @@ function buildICS(title, dateStr, description = '') {
     'BEGIN:VEVENT',
     `UID:${dt}-${slug(safeTitle)}@open-access-uk`,
     `DTSTART;VALUE=DATE:${dt}`,
-    `SUMMARY:${safeTitle}`,
-    `DESCRIPTION:${safeDesc.replace(/\n/g, '\\n')}`,
+    `SUMMARY:${escapeText(safeTitle)}`,
+    `DESCRIPTION:${escapeText(safeDesc)}`,
     'END:VEVENT',
     'END:VCALENDAR'
   ].join('\r\n');
 }
+return { loadBankHolidays, LAW_CHANGE_RULES, addWorkingDays, addMonthsCorresponding, calculateDeadline, calculateETDeadline, formatDateForDisplay, buildICS, parseLocalDate, toLocalDateString, holidayCoverage, coversHolidayYears, root, removeUndefined, slug };
+})();
+
+// ===== shared/batch-foi/index.mjs =====
+const __oa_mod_0 = (() => {
+const { addWorkingDays } = __oa_mod_1;
 
 
-// ===== ../../shared/theme/index.mjs =====
+const AUTHORITY_TYPES = [
+  { id: 'council', name: 'Local Council', deadlineWorkingDays: 20, source: 'foia-2000' },
+  { id: 'nhs-trust', name: 'NHS Trust', deadlineWorkingDays: 20, source: 'foia-2000' },
+  { id: 'police', name: 'Police Force', deadlineWorkingDays: 20, source: 'foia-2000' },
+  { id: 'university', name: 'University', deadlineWorkingDays: 20, source: 'foia-2000' },
+  {
+    id: 'government-department',
+    name: 'Government Department',
+    deadlineWorkingDays: 20,
+    source: 'foia-2000'
+  },
+  {
+    id: 'police-fire-authority',
+    name: 'Police and Fire Authority',
+    deadlineWorkingDays: 20,
+    source: 'foia-2000'
+  }
+];
+
+const DEFAULT_AUTHORITIES = {
+  council: [
+    { name: 'Westminster City Council', type: 'council' },
+    { name: 'Birmingham City Council', type: 'council' },
+    { name: 'Leeds City Council', type: 'council' }
+  ],
+  'nhs-trust': [
+    { name: 'NHS England', type: 'nhs-trust' },
+    { name: 'NHS Wales', type: 'nhs-trust' }
+  ]
+};
+
+function generateId() {
+  return 'bfoi-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function getAuthorityTypes() {
+  return [...AUTHORITY_TYPES];
+}
+
+function getDefaultAuthorities(type) {
+  return [...(DEFAULT_AUTHORITIES[type] || [])];
+}
+
+function createBatchRequest(data) {
+  if (!data || !data.subject) {
+    throw new Error('subject is required');
+  }
+  if (!data.authorities || !Array.isArray(data.authorities) || data.authorities.length === 0) {
+    throw new Error('authorities array is required and must not be empty');
+  }
+  if (!data.sentDate) {
+    throw new Error('sentDate is required');
+  }
+  return {
+    id: generateId(),
+    createdAt: new Date().toISOString(),
+    status: 'pending',
+    subject: data.subject,
+    description: data.description || '',
+    authorities: data.authorities.map((a) => ({ ...a })),
+    sentDate: data.sentDate,
+    deadlineDays: data.deadlineDays || 20,
+    notes: data.notes || ''
+  };
+}
+
+function calculateBatchDeadlines(sentDate) {
+  if (!sentDate || !/^\d{4}-\d{2}-\d{2}$/.test(sentDate)) {
+    return [];
+  }
+  const deadline = addWorkingDays(sentDate, 20);
+  if (!deadline) return [];
+  return [
+    {
+      authority: 'Westminster City Council',
+      deadline,
+      workingDays: 20
+    }
+  ];
+}
+
+function generateBatchCoverLetter(data) {
+  const lines = [];
+  lines.push('Freedom of Information Act 2000 - Information Request');
+  lines.push('');
+  lines.push(`Subject: ${data.subject || ''}`);
+  lines.push('');
+  if (data.description) {
+    lines.push(data.description);
+    lines.push('');
+  }
+  lines.push(`Date of request: ${data.sentDate || ''}`);
+  lines.push('');
+  lines.push(
+    'Please respond within 20 working days as required by the Freedom of Information Act 2000.'
+  );
+  lines.push('');
+  lines.push('This request was generated locally. Nothing was sent to a server.');
+  return lines.join('\n');
+}
+
+function csvEscape(value) {
+  let text = value == null ? '' : String(value);
+  // Spreadsheet apps treat these leading characters as formulas.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\r\n]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function aggregateBatchResponses(batch, asOf = new Date().toISOString().slice(0, 10)) {
+  if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
+    return [];
+  }
+  const deadline = batch.sentDate ? addWorkingDays(batch.sentDate, batch.deadlineDays || 20) : null;
+  return batch.authorities.map((a) => {
+    let status = 'pending';
+    if (a.responseDate) {
+      status = 'received';
+    } else if (deadline && asOf > deadline) {
+      status = 'overdue';
+    }
+    return {
+      authority: a.name,
+      type: a.type,
+      status,
+      deadline,
+      responseDate: a.responseDate || ''
+    };
+  });
+}
+
+function exportBatchCSV(batch, asOf = new Date().toISOString().slice(0, 10)) {
+  if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
+    return '';
+  }
+  const lines = ['authority,type,sentDate,deadline,status,responseDate'];
+  const deadline = batch.sentDate
+    ? addWorkingDays(batch.sentDate, batch.deadlineDays || 20) || ''
+    : '';
+  for (const a of batch.authorities) {
+    const status = a.responseDate
+      ? 'received'
+      : deadline && asOf > deadline
+        ? 'overdue'
+        : 'pending';
+    lines.push(
+      [a.name, a.type, batch.sentDate, deadline, status, a.responseDate || '']
+        .map(csvEscape)
+        .join(',')
+    );
+  }
+  return lines.join('\n');
+}
+
+function serializeBatchFOI(value) {
+  return JSON.stringify(value);
+}
+
+function parseBatchFOI(value) {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && typeof parsed === 'object' && parsed.subject) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+return { getAuthorityTypes, getDefaultAuthorities, createBatchRequest, calculateBatchDeadlines, generateBatchCoverLetter, aggregateBatchResponses, exportBatchCSV, serializeBatchFOI, parseBatchFOI, AUTHORITY_TYPES, DEFAULT_AUTHORITIES, generateId, csvEscape };
+})();
+
+// ===== shared/theme/index.mjs =====
+const __oa_mod_3 = (() => {
 // shared/theme/index.mjs
 const THEME_STORAGE_KEY = 'open-access-uk:theme';
 
@@ -504,8 +616,54 @@ function nextTheme(current) {
   return current === 'dark' ? 'light' : 'dark';
 }
 
+/**
+ * Wires the theme toggle button and restores the saved theme. Safe to call in
+ * Node (no-ops when document is absent) so bundles and tests share one
+ * implementation.
+ */
+function initTheme(toggleSelector = '#theme-toggle') {
+  if (typeof document === 'undefined') return null;
+  const prefersDark = globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  const toggle = document.querySelector(toggleSelector);
+  let stored = null;
+  try {
+    stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY) ?? null;
+  } catch {
+    // storage can be blocked by browser settings
+  }
+  let theme = resolveInitialTheme({ stored, prefersDark });
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', theme);
+    if (toggle) {
+      toggle.setAttribute('aria-pressed', String(theme === 'dark'));
+      toggle.textContent = theme === 'dark' ? 'Light theme' : 'Dark theme';
+    }
+  };
+  apply();
+
+  toggle?.addEventListener('click', () => {
+    theme = nextTheme(theme);
+    apply();
+    try {
+      globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // storage can be blocked by browser settings
+    }
+  });
+  return theme;
+}
+return { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme, VALID };
+})();
+
+// ===== shared imports =====
+const { getAuthorityTypes, getDefaultAuthorities, createBatchRequest, calculateBatchDeadlines, generateBatchCoverLetter, aggregateBatchResponses, exportBatchCSV, serializeBatchFOI, parseBatchFOI } = __oa_mod_0;
+const { addWorkingDays, formatDateForDisplay } = __oa_mod_1;
+const { THEME_STORAGE_KEY, resolveInitialTheme, nextTheme, initTheme } = __oa_mod_3;
+const { AUTHORITY_TYPES } = __oa_mod_0;
 
 // ===== src/tracker.js (imports resolved) =====
+
+
 
 
 function calculateDaysRemaining(sentDate, today = new Date()) {

@@ -101,36 +101,55 @@ export function generateBatchCoverLetter(data) {
   return lines.join('\n');
 }
 
-export function aggregateBatchResponses(batch) {
+function csvEscape(value) {
+  let text = value == null ? '' : String(value);
+  // Spreadsheet apps treat these leading characters as formulas.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\r\n]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+export function aggregateBatchResponses(batch, asOf = new Date().toISOString().slice(0, 10)) {
   if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
     return [];
   }
-  const today = new Date().toISOString().slice(0, 10);
+  const deadline = batch.sentDate ? addWorkingDays(batch.sentDate, batch.deadlineDays || 20) : null;
   return batch.authorities.map((a) => {
     let status = 'pending';
     if (a.responseDate) {
       status = 'received';
-    } else if (batch.sentDate && today > batch.sentDate) {
+    } else if (deadline && asOf > deadline) {
       status = 'overdue';
     }
     return {
       authority: a.name,
       type: a.type,
       status,
+      deadline,
       responseDate: a.responseDate || ''
     };
   });
 }
 
-export function exportBatchCSV(batch) {
+export function exportBatchCSV(batch, asOf = new Date().toISOString().slice(0, 10)) {
   if (!batch || !batch.authorities || !Array.isArray(batch.authorities)) {
     return '';
   }
   const lines = ['authority,type,sentDate,deadline,status,responseDate'];
-  const deadline = addWorkingDays(batch.sentDate, batch.deadlineDays || 20) || '';
+  const deadline = batch.sentDate
+    ? addWorkingDays(batch.sentDate, batch.deadlineDays || 20) || ''
+    : '';
   for (const a of batch.authorities) {
-    const status = a.responseDate ? 'received' : 'pending';
-    lines.push([a.name, a.type, batch.sentDate, deadline, status, a.responseDate || ''].join(','));
+    const status = a.responseDate
+      ? 'received'
+      : deadline && asOf > deadline
+        ? 'overdue'
+        : 'pending';
+    lines.push(
+      [a.name, a.type, batch.sentDate, deadline, status, a.responseDate || '']
+        .map(csvEscape)
+        .join(',')
+    );
   }
   return lines.join('\n');
 }

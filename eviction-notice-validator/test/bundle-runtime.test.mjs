@@ -14,7 +14,7 @@ function boot() {
       textContent: '',
       innerHTML: '',
       dataset: {},
-      elements: { namedItem: () => null },
+      elements: { namedItem: () => null, region: { add() {} } },
       style: {},
       classList: { add() {}, remove() {}, toggle() {} },
       addEventListener() {},
@@ -38,6 +38,7 @@ function boot() {
       documentElement: element(),
       body: element()
     },
+    Option: class { constructor(text, value) { this.text = text; this.value = value; } },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     window: { matchMedia: () => ({ matches: false }), addEventListener() {} },
     console,

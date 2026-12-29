@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Christmas acknowledgement",
+    "receipt": "2026-12-24",
+    "acknowledgement": "2026-12-31",
+    "review": "2027-06-24",
+    "source": "https://www.legislation.gov.uk/uksi/2009/309/regulation/13"
+  },
+  {
+    "name": "Month end clamps",
+    "receipt": "2028-08-31",
+    "acknowledgement": "2028-09-05",
+    "review": "2029-02-28",
+    "source": "https://www.legislation.gov.uk/uksi/2009/309/regulation/14"
+  }
+]

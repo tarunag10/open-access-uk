@@ -304,6 +304,19 @@ test('buildLocalActionPack includes checklist and safety', () => {
   assert.match(pack, /Action checklist/);
 });
 
+test('buildHandoffPack labels quotes and links in a citation check', () => {
+  const r = createRequest({
+    authority: 'Test Council',
+    requestText:
+      'The guidance covers "FOI timing and accessible-help context". See https://www.gov.uk/make-a-freedom-of-information-request/other and https://example.org/unknown.'
+  });
+  const pack = buildHandoffPack(r);
+  assert.match(pack, /## Citation check/);
+  assert.match(pack, /\*\*verified\*\*/);
+  assert.match(pack, /\*\*partial\*\*/);
+  assert.match(pack, /\*\*needs review\*\*/);
+});
+
 test('buildActionChecklist includes base items', () => {
   const r = createRequest({});
   const checklist = buildActionChecklist(r);

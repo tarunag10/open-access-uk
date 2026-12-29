@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "verify": "node scripts/verify-suite.mjs",
+    "test": "node --test shared/*/*.test.mjs packages/mcp-server/src/*.test.mjs scripts/*.test.mjs",
+    "evals": "node evals/run-evals.mjs",
     "sync:metadata": "node scripts/sync-static-metadata.mjs",
     "validate:features": "node scripts/validate-features.mjs",
     "validate:deadlines": "node scripts/validate-deadline-rules.mjs",
-    "validate:shared": "node --test shared/privacy/local-storage.test.mjs shared/exports/index.test.mjs shared/deadlines/index.test.mjs shared/case/index.test.mjs shared/calendar/ics.test.mjs shared/readability/index.test.mjs shared/search/index.test.mjs shared/evidence/index.test.mjs shared/collections/index.test.mjs",
+    "validate:shared": "node --test shared/*/*.test.mjs",
     "validate:sources": "node scripts/validate-sources.mjs",
     "validate:repositories": "node scripts/validate-repositories.mjs",
     "quality:static": "node scripts/static-quality.mjs",
@@ -20,14 +22,25 @@
     "test:a11y": "playwright test -c open-access-uk-site/playwright.config.js open-access-uk-site/tests/a11y"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.10.2",
-    "@lhci/cli": "^0.15.1",
-    "@playwright/test": "^1.45.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@lhci/cli": "^0.18.0",
+    "@playwright/test": "^1.66.1",
     "esbuild": "^0.28.1",
-    "eslint": "^10.6.0",
+    "eslint": "10.17.0",
     "http-server": "^14.1.1",
-    "prettier": "^3.3.3",
-    "stylelint": "^17.14.0"
+    "prettier": "^3.10.3",
+    "stylelint": "^18.3.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "file-entry-cache@11.x": "11.1.5",
+    "flat-cache@6.x": "6.1.23",
+    "cacheable@2.x": "2.5.0",
+    "@cacheable/memory@2.x": "2.2.0",
+    "@cacheable/utils@2.x": "2.5.0",
+    "hashery@1.x": "1.5.1",
+    "hookified@1.x": "1.15.1",
+    "qified@0.x": "0.10.1",
+    "hookified@2.x": "2.2.0"
+  }
 }
