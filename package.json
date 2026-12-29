@@ -22,14 +22,14 @@
     "test:a11y": "playwright test -c open-access-uk-site/playwright.config.js open-access-uk-site/tests/a11y"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
+    "@axe-core/playwright": "^4.14.1",
     "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.66.1",
     "esbuild": "^0.28.1",
     "eslint": "10.17.0",
     "http-server": "^14.1.1",
     "prettier": "^3.10.3",
-    "stylelint": "17.16.0"
+    "stylelint": "^18.3.0"
   },
   "license": "MIT",
   "overrides": {
