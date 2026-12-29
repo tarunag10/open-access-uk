@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
-    "@lhci/cli": "^0.15.1",
+    "@lhci/cli": "^0.18.0",
     "@playwright/test": "^1.66.1",
     "esbuild": "^0.28.1",
     "eslint": "10.17.0",
