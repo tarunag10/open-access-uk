@@ -16,7 +16,7 @@ jobs:
           submodules: recursive
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
       - run: node scripts/validate-sources.mjs
       - run: node scripts/validate-repositories.mjs
       - run: node scripts/validate-features.mjs

@@ -1,14 +1,13 @@
 # Development dependency runtime compatibility
 
-The verification matrix continues to cover Node 20 and 22. The current ESLint and Stylelint versions require at least Node 20.19 and Node 22.13 where applicable. Installing the latest packages without engine enforcement can produce only warnings, even when a transitive dependency no longer supports Node 20.
+The verification matrix covers Node 22 and 24 (`.nvmrc` is 22). Node 20 reached end-of-life in April 2026 and is no longer in the matrix; the current tooling in this repo requires Node 22.19+ (`@lhci/cli` 0.18 requires Node >=22.19.0, and `@axe-core/playwright` 4.14 / Stylelint 18 require Node 22.12 / 22.22). Installing the latest packages without engine enforcement can produce only warnings, even when a transitive dependency no longer supports the declared minimum.
 
-For this update, retain the existing Playwright 1.66.1 update and use these compatible release versions:
-
-| Dependency           | Selected | Deferred                                               |
-| -------------------- | -------- | ------------------------------------------------------ |
-| @axe-core/playwright | 4.13.0   | 4.14.x requires Node 22.12 or newer                    |
-| ESLint               | 10.17.0  | No newer release than this one was under review        |
-| Stylelint            | 17.16.0  | 18.x requires Node 22.22.2 or newer supported branches |
+| Dependency           | Selected | Notes                                               |
+| -------------------- | -------- | --------------------------------------------------- |
+| @axe-core/playwright | 4.14.x   | requires Node >=22.12 (Node 20 dropped from matrix) |
+| ESLint               | 10.17.0  | compatible with Node 22.19+                         |
+| Stylelint            | 18.x     | requires Node ^22.22.2 / ^24.15 / >=26              |
+| @lhci/cli            | 0.18.x   | requires Node >=22.19.0                             |
 
 The ESLint 10.17.0 direct engine range includes Node 20.19. Its newer `file-entry-cache` resolution, however, can select `flat-cache` 6.1.25 and `cacheable` 2.6.0, introducing Node 22-only versions of `hashery`, `hookified` and `qified`. The overrides retain the versions that already formed the compatible Stylelint cache graph in the reviewed baseline. In particular, `file-entry-cache` 11.1.5 is within ESLint 10.17.0's declared range and `flat-cache` 6.1.23 is within that cache package's declared range.
 
