@@ -64,6 +64,7 @@ for (const c of cases.employment) {
 }
 for (const c of cases.eviction) {
   const result = validateSection21({
+    tenancyType: c.tenancyType,
     noticeServedDate: c.noticeServedDate,
     possessionDate: c.possessionDate,
     prescribedForm: c.prescribedForm

@@ -108,10 +108,26 @@
   "eviction": [
     {
       "name": "Section 21 served after abolition is invalid",
+      "tenancyType": "private-assured",
       "noticeServedDate": "2026-08-01",
       "possessionDate": "2026-10-01",
       "prescribedForm": true,
       "expect": { "valid": false, "transitionStatus": "invalid" }
+    },
+    {
+      "name": "Section 21 checklist fails closed for unknown tenancy type",
+      "noticeServedDate": "2026-08-01",
+      "possessionDate": "2026-10-01",
+      "prescribedForm": true,
+      "expect": { "valid": false, "transition": null }
+    },
+    {
+      "name": "Section 21 checklist fails closed for PRP social housing",
+      "tenancyType": "prp-social",
+      "noticeServedDate": "2026-08-01",
+      "possessionDate": "2026-10-01",
+      "prescribedForm": true,
+      "expect": { "valid": false, "transition": null }
     }
   ]
 }
